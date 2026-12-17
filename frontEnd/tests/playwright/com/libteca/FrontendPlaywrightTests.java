@@ -218,4 +218,252 @@ class FrontendPlaywrightTests {
         assertThat(pagina.locator("#modal")).not().isVisible();assertThat(pagina.locator("tbody")).containsText("leitor@teste.local");
     }
 
+    @Test @DisplayName("12 — Administrador configura permissões por perfil")
+    void administraFuncionalidades(){
+        entrar("funcionario");
+        assertThat(botao("Cadastrar livro")).hasCount(0);
+        botao("Gestão").click();
+        pagina.locator("#gestao-opcoes a[href='#/acervo']").click();
+        botao("Cadastrar livro").click();
+        assertThat(pagina.locator("#form-cadastro [name=titulo]")).isVisible();
+        pagina.keyboard().press("Escape");
+        pagina.getByLabel("Lista",new Page.GetByLabelOptions().setExact(true)).check();
+        assertThat(pagina.locator(".acervo-list [data-acao=editar]")).hasCount(2);
+        assertThat(pagina.locator(".acervo-list [data-acao=excluir-livro]")).hasCount(0);
+        sair();entrar("admin");
+        abrir("configuracao");
+        botao("Enviar e-mail de teste").click();
+        assertThat(pagina.locator("#resultado-email")).containsText("api/email.properties");
+        assertThat(botao("Enviar e-mail de teste")).isEnabled();
+        var form=pagina.locator("#form-funcionalidades");
+        form.locator("[name='funcionario.acervo']").uncheck();
+        form.locator("[name='leitor.reservas']").uncheck();
+        form.locator("button[type=submit]").click();
+        assertThat(pagina.getByText("Funcionalidades atualizadas.")).isVisible();
+        pagina.reload();
+        assertThat(form.locator("[name='funcionario.acervo']")).not().isChecked();
+        assertThat(form.locator("[name='leitor.reservas']")).not().isChecked();
+        assertThat(form.locator("[name='leitor.emprestimos']")).isChecked();
+        sair();entrar("funcionario");
+        assertThat(pagina.locator("#menu-principal a[href='#/acervo']")).hasCount(0);
+        assertThat(botao("Cadastrar livro")).hasCount(0);
+        assertThat(pagina.locator(".book-card")).hasCount(2);
+        assertThat(botao("Editar livro")).hasCount(0);
+        assertThat(pagina.locator("#pessoal-opcoes a[href='#/reservas']")).hasCount(1);
+        assertThat(pagina.locator("#pessoal-opcoes a[href='#/configuracao']")).hasCount(0);
+        sair();entrar("leitor");abrir("perfil");
+        pagina.locator("#conteudo a[href='#/pessoal']").click();
+        assertThat(pagina.locator("#conteudo h1")).hasText("Minha biblioteca");
+        assertThat(pagina.locator("#conteudo a[href='#/emprestimos']")).hasCount(1);
+        assertThat(pagina.locator("#conteudo a[href='#/reservas']")).hasCount(0);
+    }
+    @Test @DisplayName("13 — Editora nos cartões, capa alinhada e filtros preservados ao voltar")
+    void voltarAoCatalogo()throws Exception {
+        entrar("leitor");
+        assertThat(botao("Cadastrar livro")).hasCount(0);
+        var busca=pagina.getByLabel("Buscar no acervo");
+        busca.fill("Viagem");botao("Buscar").click();
+        assertThat(pagina.locator("#livros-grid .book-bottom")).hasText("Editora Teste");
+        double margem=pagina.locator(".catalog-sidebar").boundingBox().x;
+        pagina.locator("#livros-grid .book-card-link").click();
+        assertThat(pagina.locator(".book-page h1")).hasText("Viagem de Teste");
+        assertThat(pagina.locator("#filtros-catalogo,#ficha-livro")).hasCount(0);
+        assertThat(pagina.locator(".book-back")).isInViewport();
+        org.junit.jupiter.api.Assertions.assertEquals(0,((Number)pagina.evaluate("window.scrollY")).intValue());
+        org.junit.jupiter.api.Assertions.assertEquals(margem,pagina.locator(".book-cover-stage").boundingBox().x,1);
+        Path pasta=Path.of(System.getProperty("playwright.output","target/playwright"),"voltarAoCatalogo");Files.createDirectories(pasta);
+        pagina.screenshot(new Page.ScreenshotOptions().setPath(pasta.resolve("livro-desktop.png")).setFullPage(true));
+        pagina.locator(".book-back").click();
+        assertThat(pagina.locator("#livros-grid h3")).hasText("Viagem de Teste");
+        assertThat(busca).hasValue("Viagem");
+        pagina.setViewportSize(390,844);
+        pagina.locator("#livros-grid .book-card-link").click();
+        assertThat(pagina.locator(".book-page h1")).isVisible();
+        assertThat(pagina.locator(".catalog-sidebar,.book-specification")).hasCount(0);
+        org.junit.jupiter.api.Assertions.assertEquals(Boolean.TRUE,pagina.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+        pagina.locator(".book-back").click();
+        assertThat(pagina.locator("#livros-grid h3")).hasText("Viagem de Teste");
+        assertThat(busca).not().isVisible();
+        pagina.locator("#filtros-catalogo summary").click();
+        assertThat(busca).hasValue("Viagem");
+    }
+    @Test @DisplayName("14 — Início responsivo com nova identidade")
+    void inicioResponsivo()throws Exception {
+        entrar("leitor");abrir("inicio");
+        assertThat(pagina.locator(".ranking-empty")).containsText("primeiros empréstimos");
+        assertThat(pagina.locator(".home-feature .feature-synopsis, .home-feature .feature-category")).hasCount(0);
+        for(int i=3;i<=12;i++)jdbc.update("insert into livro(idlivro,ideditora,idfuncionario,titulo,numero_de_paginas,data_lancamento,limite_reservas) values (?,1,1,?,120,'2020-01-01',3)",i,"Livro de teste "+i);
+        jdbc.update("update livro set destaque=1,sinopse='Uma viagem por novos caminhos e histórias.' where idlivro=1");
+        for(int exemplar:new int[]{1,1,2})jdbc.update("insert into emprestimo(idusuario,idexemplar,idfuncionario,status_emprestimo,data_emprestimo,data_expiracao,data_devolucao) values (3,?,1,'DEVOLVIDO','2020-01-01','2020-01-08','2020-01-05')",exemplar);
+        pagina.reload();
+        assertThat(pagina.locator(".home-intro h1")).containsText("Uma boa história");
+        assertThat(pagina.locator(".home-feature h2")).hasText("Viagem de Teste");
+        assertThat(pagina.locator(".home-feature .feature-synopsis")).hasText("Uma viagem por novos caminhos e histórias.");
+        assertThat(pagina.locator(".home-grid .book-card")).hasCount(10);
+        assertThat(pagina.locator(".home-collection a[href='#/categorias']")).hasCount(0);
+        assertThat(pagina.locator(".home-grid .book-bottom").first()).hasText("Editora Teste");
+        assertThat(pagina.locator(".home-grid .book-bottom").first()).isVisible();
+        assertThat(pagina.locator(".home-grid .catalog-cover").first()).hasCSS("background-color","rgb(241, 240, 234)");
+        // A prioridade aparece primeiro; o ranking inclui livros fora dos dez da grade.
+        assertThat(pagina.locator(".home-grid .book-card h3").first()).hasText("Viagem de Teste");
+        assertThat(pagina.locator(".ranking-list li")).hasCount(2);
+        assertThat(pagina.locator(".ranking-book").first()).containsText("Viagem de Teste");
+        assertThat(pagina.locator(".ranking-info small")).hasCount(0);
+        assertThat(pagina.locator(".ranking-book").nth(1)).containsText("Jardim de Teste");
+        Path destino=Path.of(System.getProperty("playwright.output","target/playwright"),"inicioResponsivo");Files.createDirectories(destino);
+        pagina.setViewportSize(1440,1000);
+        org.junit.jupiter.api.Assertions.assertEquals(5,pagina.locator(".home-grid").evaluate("e => getComputedStyle(e).gridTemplateColumns.split(' ').length"));
+        pagina.screenshot(new Page.ScreenshotOptions().setPath(destino.resolve("desktop.png")).setFullPage(true));
+        for(int largura:new int[]{768,390,320}){
+            pagina.setViewportSize(largura,844);
+            org.junit.jupiter.api.Assertions.assertEquals(largura<=600?2:5,pagina.locator(".home-grid").evaluate("e => getComputedStyle(e).gridTemplateColumns.split(' ').length"));
+            org.junit.jupiter.api.Assertions.assertEquals(Boolean.TRUE,pagina.evaluate("document.documentElement.scrollWidth <= window.innerWidth"));
+            assertThat(pagina.locator(".home-grid .book-card").first()).isVisible();
+        }
+        pagina.setViewportSize(390,844);
+        pagina.screenshot(new Page.ScreenshotOptions().setPath(destino.resolve("mobile.png")).setFullPage(true));
+        pagina.locator(".ranking-book").first().click();
+        assertThat(pagina.locator(".book-description h1")).hasText("Viagem de Teste");
+    }
+
+    @Test @DisplayName("16 — Busca global com sugestões e resultados por metadados")
+    void buscaGlobal(){
+        jdbc.update("update livro set isbn='9781234567890',sinopse='Uma viagem pela nebulosa distante' where idlivro=1");
+        abrir("inicio");botao("Buscar livros").click();
+        pagina.locator("#busca-global").fill("nebulosa");
+        assertThat(pagina.locator(".search-suggestion")).hasCount(1);
+        assertThat(pagina.locator(".search-suggestion")).containsText("Viagem de Teste");
+        assertThat(pagina.locator(".search-suggestion")).containsText("Exemplar disponível");
+        pagina.locator(".search-suggestion").click();
+        assertThat(pagina.locator("#modal")).not().isVisible();
+        assertThat(pagina.locator("#conteudo h1")).hasText("Viagem de Teste");
+        botao("Buscar livros").click();pagina.locator("#busca-global").fill("9781234567890");botao("Buscar").click();
+        assertThat(pagina.locator("#conteudo h1")).hasText("Resultados da busca");
+        assertThat(pagina.locator(".book-card")).hasCount(1);
+        botao("Buscar livros").click();pagina.locator("#busca-global").fill("Autora Teste");
+        assertThat(pagina.locator(".search-suggestion")).hasCount(2);pagina.keyboard().press("Escape");
+        assertThat(pagina.locator("#modal")).not().isVisible();
+    }
+    @Test @DisplayName("17 — Favoritos persistem e são exclusivos de cada conta")
+    void favoritosPessoais(){
+        entrar("leitor");abrir("livro/1");
+        var coracao=pagina.locator(".book-description .favorite-button");
+        assertThat(pagina.locator(".favorite-button + h1")).hasText("Viagem de Teste");
+        assertThat(coracao).hasText("");
+        assertThat(coracao.locator("svg")).hasCSS("fill","none");
+        assertThat(pagina.locator(".book-actions")).hasCount(0);
+        Page favoritos=contexto.newPage();
+        favoritos.navigate("http://127.0.0.1:"+porta+"/#/favoritos");
+        assertThat(favoritos.locator("#conteudo")).containsText("Sua lista ainda está vazia");
+        botao("Salvar nos favoritos").click();
+        assertThat(favoritos.locator(".book-card h3")).hasText("Viagem de Teste");
+        favoritos.close();
+        assertThat(botao("Remover dos favoritos")).hasAttribute("aria-pressed","true");
+        assertThat(coracao.locator("svg")).not().hasCSS("fill","none");
+        pagina.reload();assertThat(botao("Remover dos favoritos")).isVisible();
+        assertThat(coracao.locator("svg")).not().hasCSS("fill","none");
+        abrir("favoritos");assertThat(pagina.locator(".book-card")).hasCount(1);
+        sair();entrar("funcionario");abrir("favoritos");assertThat(pagina.locator(".book-card")).hasCount(0);
+        sair();entrar("leitor");pagina.setViewportSize(390,844);abrir("livro/1");
+        botao("Remover dos favoritos").press("Enter");
+        assertThat(botao("Salvar nos favoritos")).hasAttribute("aria-pressed","false");
+        assertThat(coracao.locator("svg")).hasCSS("fill","none");
+        pagina.setViewportSize(1280,800);
+        abrir("favoritos");assertThat(pagina.locator("#conteudo")).containsText("Sua lista ainda está vazia");
+    }
+    @Test @DisplayName("18 — Lançamentos, prioridade no acervo e banner escolhido pela equipe")
+    void explorarAcervo()throws Exception {
+        jdbc.update("update livro set isbn='9781234567890',sinopse='Uma viagem por histórias e novos caminhos.\n\nUma aventura para descobrir a cada página.' where idlivro=1");
+        entrar("admin");abrir("livro/1");
+        assertThat(pagina.locator("#conteudo h1")).hasText("Viagem de Teste");
+        assertThat(pagina.locator(".book-facts")).containsText("Editora Teste");
+        assertThat(pagina.locator(".book-synopsis")).containsText("Uma aventura para descobrir");
+        assertThat(pagina.locator(".book-actions button")).hasCount(2);
+        assertThat(pagina.locator(".favorite-button + h1")).isVisible();
+        org.junit.jupiter.api.Assertions.assertTrue((Boolean)pagina.locator(".book-actions").evaluate("e => parseFloat(getComputedStyle(e).gap) >= 12"));
+        assertThat(pagina.locator(".book-info-link,#ficha-livro,.catalog-sidebar")).hasCount(0);
+        botao("Ver exemplares").click();assertThat(pagina.locator("#titulo-exemplares")).isFocused();
+        Path imagens=Path.of(System.getProperty("playwright.output","target/playwright"),"explorarAcervo");Files.createDirectories(imagens);
+        pagina.setViewportSize(1440,1000);pagina.evaluate("window.scrollTo({top:0,behavior:'instant'})");
+        pagina.screenshot(new Page.ScreenshotOptions().setPath(imagens.resolve("livro-desktop.png")).setFullPage(true));
+        for(int largura:new int[]{390,320}){
+            pagina.setViewportSize(largura,844);
+            org.junit.jupiter.api.Assertions.assertEquals(Boolean.TRUE,pagina.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+        }
+        pagina.screenshot(new Page.ScreenshotOptions().setPath(imagens.resolve("livro-mobile.png")).setFullPage(true));
+        pagina.setViewportSize(1280,800);
+        botao("Editar livro").click();
+        pagina.locator("#form-cadastro [name=isbn]").fill("9781234567890");
+        pagina.locator("#form-cadastro [name=sinopse]").fill("Uma história para descobrir.");
+        pagina.locator("#form-cadastro [name=destaque]").check();
+        pagina.locator("#form-cadastro [name=banner]").check();botao("Salvar alterações").click();
+        assertThat(pagina.locator("#modal")).not().isVisible();
+        abrir("catalogo");assertThat(pagina.locator(".book-card h3").first()).hasText("Viagem de Teste");
+        abrir("inicio");assertThat(pagina.locator(".home-feature h2")).hasText("Viagem de Teste");
+        assertThat(pagina.locator("a[href='#/destaques']")).hasCount(0);
+        sair();entrar("funcionario");abrir("livro/2");
+        assertThat(pagina.locator("#conteudo h1")).hasText("Jardim de Teste");
+        botao("Editar livro").click();
+        assertThat(pagina.locator("#form-cadastro")).isVisible();
+        assertThat(pagina.locator("#form-cadastro [name=titulo]")).hasValue("Jardim de Teste");
+        pagina.locator("#form-cadastro [name=banner]").check();
+        assertThat(pagina.locator("#form-cadastro [name=banner]")).isChecked();
+        botao("Salvar alterações").click();
+        assertThat(pagina.locator("#modal")).not().isVisible();
+        abrir("inicio");assertThat(pagina.locator(".home-feature h2")).hasText("Jardim de Teste");
+        pagina.reload();assertThat(pagina.locator(".home-feature h2")).hasText("Jardim de Teste");
+        assertThat(pagina.locator(".home-grid .book-card h3").first()).hasText("Viagem de Teste");
+        sair();entrar("leitor");abrir("inicio");
+        assertThat(pagina.locator("a[href='#/destaques']")).hasCount(0);
+        abrir("destaques");assertThat(pagina.locator("#conteudo h1")).hasText("Catálogo");
+        jdbc.update("update livro set data_cadastro=null,data_lancamento=? where idlivro=2",java.time.LocalDate.now().toString());
+        abrir("novidades");assertThat(pagina.locator(".book-card")).hasCount(2);
+        assertThat(pagina.locator(".book-card h3").first()).hasText("Jardim de Teste");
+        pagina.locator("#filtro-livros [name=q]").fill("Viagem");botao("Buscar").click();
+        assertThat(pagina.locator(".book-card")).hasCount(1);
+        assertThat(pagina.locator(".book-card h3")).hasText("Viagem de Teste");
+        sair();entrar("admin");
+        abrir("categorias");pagina.locator(".category-tile").click();assertThat(pagina.locator(".book-card")).hasCount(2);
+        abrir("disponiveis");assertThat(pagina.locator(".book-card")).hasCount(2);
+        abrir("ajuda");pagina.locator("summary").filter(new Locator.FilterOptions().setHasText("Por quanto tempo")).click();
+        assertThat(pagina.locator("details[open]")).containsText("1 semana, 1 mês ou 2 meses");
+        abrir("sobre");assertThat(pagina.locator(".about-copy")).containsText("O LibTeca aproxima");
+        pagina.getByRole(AriaRole.LINK,new Page.GetByRoleOptions().setName("Editar apresentação")).click();
+        pagina.getByLabel("Apresentação da biblioteca").fill("Nossa biblioteca de teste.\nLivros para a comunidade.");
+        pagina.locator("#form-configuracao button[type=submit]").click();
+        assertThat(pagina.locator("#conteudo h1")).hasText("Catálogo");
+        abrir("sobre");assertThat(pagina.locator(".about-copy")).hasText("Nossa biblioteca de teste.\nLivros para a comunidade.");
+        pagina.reload();assertThat(pagina.locator(".about-copy")).containsText("Nossa biblioteca de teste.");
+    }
+    @Test @DisplayName("15 — Navegação superior e opções de gestão no celular")
+    void navegacaoSuperior()throws Exception {
+        entrar("admin");abrir("inicio");
+        assertThat(pagina.locator(".site-header")).isVisible();
+        assertThat(pagina.locator(".menu-toggle")).not().isVisible();
+        botao("Minha biblioteca").click();
+        assertThat(pagina.locator("#pessoal-opcoes a")).hasText(new String[]{"Meus empréstimos","Minhas reservas","Favoritos"});
+        assertThat(pagina.locator("#gestao-opcoes")).not().isVisible();
+        botao("Gestão").click();
+        assertThat(pagina.locator("#gestao-opcoes")).isVisible();
+        Path destino=Path.of(System.getProperty("playwright.output","target/playwright"),"navegacaoSuperior");Files.createDirectories(destino);
+        pagina.screenshot(new Page.ScreenshotOptions().setPath(destino.resolve("desktop.png")));
+        pagina.locator("#gestao-opcoes a[href='#/exemplares']").click();
+        assertThat(pagina.locator("#conteudo h1")).hasText("Exemplares");
+        botao("Gestão").click();
+        pagina.keyboard().press("Escape");
+        assertThat(pagina.locator("#gestao-opcoes")).not().isVisible();
+        for(int largura:new int[]{1151,1150,768,390}){
+            pagina.setViewportSize(largura,844);
+            org.junit.jupiter.api.Assertions.assertEquals(Boolean.TRUE,pagina.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+        }
+        pagina.locator(".menu-toggle").click();
+        assertThat(pagina.locator("#pessoal-opcoes a[href='#/pessoal']")).hasCount(0);
+        assertThat(pagina.locator("#gestao-opcoes a[href='#/acervo']")).isVisible();
+        assertThat(pagina.locator("#gestao-opcoes a[href='#/configuracao']")).isVisible();
+        pagina.screenshot(new Page.ScreenshotOptions().setPath(destino.resolve("menu-celular.png")));
+        pagina.locator("#gestao-opcoes a[href='#/configuracao']").click();
+        assertThat(pagina.locator("#conteudo h1")).hasText("Minha biblioteca");
+        assertThat(pagina.locator("#menu-principal")).not().isVisible();
+    }
+
 }
