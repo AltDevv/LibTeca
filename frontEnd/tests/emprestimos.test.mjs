@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { livroTela } from '../telas/LivroTela.js';
+import { opcoesLivroTela as livroTela } from '../telas/OpcoesLivroTela.js';
 import { circulacaoTela } from '../telas/CirculacaoTela.js';
 import { leitorTela } from '../telas/LeitorTela.js';
 

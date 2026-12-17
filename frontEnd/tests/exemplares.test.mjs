@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { exemplaresCatalogo } from '../mapper/ExemplarMapper.js';
-import { livroTela } from '../telas/LivroTela.js';
+import { opcoesLivroTela as livroTela } from '../telas/OpcoesLivroTela.js';
 
 test('catálogo mantém físicos e mostra um único digital disponível',()=>{
     const exemplares=[{id:1,tipo:'VIRTUAL',status:'EMPRESTADO'},
@@ -11,7 +11,7 @@ test('catálogo mantém físicos e mostra um único digital disponível',()=>{
     assert.deepEqual(exemplaresCatalogo(exemplares).map(e=>e.id),[2,3]);
     assert.equal(exemplares.length,4);
     const html=livroTela({id:1,titulo:'Livro',autores:[],categorias:[],editora:{nome:'Editora'},numeroDePaginas:100,dataLancamento:'2020-05-10'},exemplares,{autenticado:true});
-    assert.equal((html.match(/Edição digital/g)||[]).length,1);
+    assert.equal((html.match(/Leitura digital/g)||[]).length,1);
     assert.match(html,/data-acao="emprestar-digital" data-id="3"/);
 });
 
@@ -19,7 +19,7 @@ test('digital sem PDF não oferece leitura e catálogo sem exemplares permanece 
     assert.deepEqual(exemplaresCatalogo([]),[]);
     const html=livroTela({id:1,titulo:'Livro',autores:[],categorias:[],editora:{nome:'Editora'}},
         [{id:1,tipo:'VIRTUAL',status:'INDISPONIVEL'},{id:2,tipo:'VIRTUAL',status:'INDISPONIVEL'}],{autenticado:true});
-    assert.equal((html.match(/Edição digital/g)||[]).length,1);
+    assert.equal((html.match(/Leitura digital/g)||[]).length,1);
     assert.doesNotMatch(html,/emprestar-digital/);
 });
 import { tabelaTela } from '../telas/GestaoTela.js';

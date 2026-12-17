@@ -4,6 +4,8 @@ import { exemplosVisiveis,removerExemplo } from '../entity/LivrosExemplo.js';
 import { estrutura } from '../telas/EstruturaTela.js';
 import { catalogoTela,cardsExemplo } from '../telas/CatalogoTela.js';
 import { Sessao } from '../entity/Sessao.js';
+import { informacoesTela } from '../telas/ExplorarTela.js';
+import { bancoTela } from '../telas/BancoTela.js';
 test('exemplos são removíveis e nunca voltam depois do primeiro livro',()=>{
     const valores=new Map();const storage={getItem:k=>valores.get(k),setItem:(k,v)=>valores.set(k,v)};
     assert.deepEqual(exemplosVisiveis({acervoIniciado:false},storage),[1,2,3]);
@@ -16,8 +18,18 @@ test('exemplos são removíveis e nunca voltam depois do primeiro livro',()=>{
 });
 test('nome da biblioteca é mostrado como texto sem injetar HTML',()=>{
     const info={nome:'Biblioteca <img src=x onerror=alert(1)>',configurada:true};
-    const shell=estrutura(new Sessao(),'catalogo',info),catalogo=catalogoTela([],false,info.nome);
+    const shell=estrutura(new Sessao(),'catalogo',info),catalogo=catalogoTela([]);
     assert.ok(shell.includes('Biblioteca &lt;img'));
-    assert.ok(catalogo.includes('Biblioteca &lt;img'));
+    assert.doesNotMatch(shell,/page-context|local-atual/);
+    assert.doesNotMatch(catalogo,/library-label|Biblioteca/);
+    assert.match(catalogo,/<h1>Catálogo<\/h1>/);
     assert.ok(!shell.includes('<img src=x'));
+    const sobre=informacoesTela('sobre',{...info,sobreNos:'<script>alert(1)</script>\nNossa história.'});
+    assert.match(sobre,/<h1>Biblioteca &lt;img/);
+    assert.doesNotMatch(sobre+bancoTela(),/class="eyebrow"/);
+    assert.ok(sobre.includes('&lt;script&gt;'));
+    assert.ok(!sobre.includes('<script>'));
+    assert.ok(!sobre.includes('Editar apresentação'));
+    assert.ok(informacoesTela('sobre',info,{administrador:true}).includes('Editar apresentação'));
+    assert.ok(informacoesTela('sobre',info).includes('O LibTeca aproxima'));
 });
