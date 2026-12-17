@@ -1,0 +1,13 @@
+﻿LibTeca para Windows
+
+Extraia a pasta inteira e abra LibTeca.exe. Mantenha o painel aberto enquanto usar a biblioteca.
+Na primeira abertura, clique em Copiar código de instalação e cole o código na página.
+Escolha SQLite para começar com uma biblioteca vazia. Cadastre o administrador.
+Para MySQL, prepare um banco vazio com schema-mysql.sql e mantenha o servidor MySQL ligado.
+Use o mesmo código se a página pedir novamente. O código vale por 30 minutos.
+
+O aplicativo usa http://localhost:8080/ e abre uma janela do Edge ou o navegador padrão.
+Fechar a página mantém o servidor ligado. Fechar o painel e confirmar encerra o servidor.
+Os dados locais ficam em %LOCALAPPDATA%\LibTeca. Nunca publique essa pasta.
+Para atualizar, encerre o aplicativo e extraia a nova versão em uma pasta separada.
+Faça backup dos dados e do banco antes de atualizar. O MySQL é externo ao aplicativo.
