@@ -131,6 +131,21 @@ class FrontendPlaywrightTests {
         abrir("login");pagina.locator("[name=email]").fill("leitor@teste.local");pagina.locator("[name=senha]").fill("SenhaErrada123");pagina.locator("#form-auth button").click();
         assertThat(pagina.locator("#form-auth .form-error")).containsText("Email ou senha inválidos");assertThat(pagina.locator(".nome-conta")).hasCount(0);
     }
+    @Test @DisplayName("28 — Login mostra a hora da próxima tentativa e mantém a recuperação disponível")
+    void pausaNoLogin() {
+        jdbc.update("update usuario set email=? where idusuario=3", "limite@teste.local");
+        abrir("login");
+        pagina.locator("#form-auth [name=email]").fill("limite@teste.local");
+        pagina.locator("#form-auth [name=senha]").fill("SenhaIncorreta");
+        for(int i=1;i<=5;i++) {
+            var resposta=pagina.waitForResponse(r -> r.url().endsWith("/api/auth/entrar"),
+                    () -> pagina.locator("#form-auth button").click());
+            org.junit.jupiter.api.Assertions.assertEquals(i<5?401:429,resposta.status());
+        }
+        assertThat(pagina.locator("#form-auth .form-error")).containsText("Tente novamente às");
+        assertThat(pagina.getByText("Esqueci minha senha")).isVisible();
+        entrar("admin");
+    }
     @Test @DisplayName("03 — Login e encerramento da sessão")
     void sairDaConta(){entrar("leitor");botao("Sair").click();assertThat(pagina.locator(".conta-link")).hasCount(0);assertThat(pagina.locator(".conta a[href='#/login']")).isVisible();}
     @Test @DisplayName("04 — Busca, ordenação e filtros combinados no catálogo")
