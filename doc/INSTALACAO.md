@@ -224,7 +224,7 @@ Para gerar um JAR com backend e frontend juntos, dentro de `backend`:
 
 ```powershell
 .\mvnw.cmd package -DskipTests
-java -jar .\target\backend-0.0.1-SNAPSHOT.jar
+java -jar .\target\backend-1.0.0.jar
 ```
 
 `-DskipTests` pula a execução dos testes nessa montagem; não significa que eles foram validados. O JAR inclui as telas, mas não inclui a pasta `data`, o banco local nem os uploads. **O `application.properties` é empacotado:** mantenha senhas fora dele ao distribuir o JAR e use a configuração externa do ambiente. Execute apenas uma instância por porta. Ao transferir para outro computador, mantenha uma pasta de execução fixa e configure o banco e o armazenamento desse ambiente.

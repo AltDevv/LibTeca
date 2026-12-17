@@ -8,6 +8,20 @@
 
 <br clear="right">
 
+## Aplicativo para Windows
+
+[**Baixar instalador para Windows x64**](https://github.com/AltDevv/LibTeca/releases/latest/download/LibTeca-Setup.exe) · [Versão portátil](https://github.com/AltDevv/LibTeca/releases/latest/download/LibTeca-Windows.zip)
+
+Execute o instalador e abra o atalho **LibTeca**. Se preferir a versão portátil, extraia a pasta inteira e abra `LibTeca.exe`. O Java já vem incluído. O painel inicia o servidor e abre o site em uma janela do Edge ou no navegador padrão.
+
+1. No painel do Windows, clique em **Copiar código de instalação**. Cole o código na tela de configuração.
+2. Escolha **SQLite** para começar com um acervo vazio ou conecte um servidor **MySQL** já preparado. Crie o administrador se a instalação pedir.
+3. Deixe o painel aberto durante o uso. Você pode minimizar o painel e fechar a página. Para voltar, clique em **Abrir biblioteca**.
+
+Os dados do aplicativo ficam em `%LOCALAPPDATA%\LibTeca`. A instalação é independente da pasta de desenvolvimento. [Como gerar o instalador e atualizar o aplicativo](desktop/README.md).
+
+Os passos abaixo são para executar o projeto pelo código-fonte.
+
 ## 1. Prepare o computador
 
 Para experimentar o LibTeca no seu computador, instale o **JDK 17** e escolha **SQLite** na primeira abertura. O backend serve o site completo. Um único comando inicia a aplicação.
