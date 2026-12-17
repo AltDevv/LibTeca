@@ -29,12 +29,16 @@ public class ContaEmailService {
     private final PasswordEncoder encoder;
     private final EmailService emails;
     private final AdministracaoConfig.Sessoes sessoes;
+    private final LimiteLoginService limiteLogin;
     private final ApplicationEventPublisher eventos;
 
     @TransactionalEventListener
     public void enviar(Mensagem m) { emails.agendar(m.para(),m.assunto(),m.texto()); }
     @TransactionalEventListener
-    public void encerrar(Redefinicao troca) { sessoes.encerrar(troca.email()); }
+    public void encerrar(Redefinicao troca) {
+        limiteLogin.liberar(troca.email());
+        sessoes.encerrar(troca.email());
+    }
 
     public boolean confirmado(Usuario u) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM email_confirmado WHERE idusuario=? AND email=?",

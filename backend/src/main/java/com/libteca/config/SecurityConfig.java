@@ -2,6 +2,10 @@ package com.libteca.config;
 
 import com.libteca.repository.*;
 import com.libteca.service.AcessoService;
+import com.libteca.service.LimiteLoginService;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.context.annotation.*;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -27,8 +31,13 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, AcessoService acesso) throws Exception {
-        http.cors(cors -> {}).authorizeHttpRequests(auth -> auth
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, AcessoService acesso,
+            UserDetailsService usuarios, PasswordEncoder encoder, LimiteLoginService limite) throws Exception {
+        var provedor = new DaoAuthenticationProvider(usuarios);
+        provedor.setPasswordEncoder(encoder);
+        var autenticador = new ProviderManager(provedor);
+        http.authenticationManager(pedido -> limite.autenticar(pedido, autenticador))
+            .cors(cors -> {}).authorizeHttpRequests(auth -> auth
                 .requestMatchers("/", "/index.html", "/css/**", "/assets/**", "/config/**", "/controller/**",
                         "/dto/**", "/entity/**", "/enums/**", "/filter/**", "/handler/**", "/mapper/**",
                         "/repository/**", "/service/**", "/specification/**", "/telas/**", "/error").permitAll()
@@ -50,8 +59,20 @@ public class SecurityConfig {
             .formLogin(form -> form.loginProcessingUrl("/api/auth/entrar").usernameParameter("email")
                     .passwordParameter("senha")
                     .successHandler((req,res,auth) -> res.setStatus(204))
-                    .failureHandler((req,res,ex) -> { res.setStatus(401); res.setContentType("application/json;charset=UTF-8");
-                        res.getWriter().write("{\"mensagem\":\"Email ou senha inválidos, ou conta inativa\"}"); }))
+                    .failureHandler((req,res,ex) -> {
+                        res.setContentType("application/json;charset=UTF-8");
+                        if (ex instanceof LimiteLoginService.Aguarde pausa) {
+                            long segundos = pausa.segundos();
+                            res.setStatus(429);
+                            res.setHeader("Retry-After", Long.toString(segundos));
+                            String tempo = segundos >= 60 ? (segundos + 59) / 60 + " min" : segundos + " s";
+                            res.getWriter().write("{\"mensagem\":\"Muitas tentativas de login. Tente novamente em "
+                                    + tempo + ".\"}");
+                        } else {
+                            res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                            res.getWriter().write("{\"mensagem\":\"Email ou senha inválidos, ou conta inativa\"}");
+                        }
+                    }))
             .logout(logout -> logout.logoutUrl("/api/auth/sair").logoutSuccessHandler((req,res,auth) -> res.setStatus(204)))
             .exceptionHandling(ex -> ex
                     .authenticationEntryPoint((req,res,e) -> { res.setStatus(401); res.setContentType("application/json;charset=UTF-8"); res.getWriter().write("{\"mensagem\":\"Entre na sua conta para continuar\"}"); })
