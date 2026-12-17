@@ -16,6 +16,13 @@ public class AdministracaoConfig {
         private final java.util.Set<HttpSession> sessoes=ConcurrentHashMap.newKeySet();
         public void sessionCreated(HttpSessionEvent e){sessoes.add(e.getSession());}
         public void sessionDestroyed(HttpSessionEvent e){sessoes.remove(e.getSession());}
+        public void encerrar(String email) {
+            for(var s:sessoes)try {
+                var contexto=s.getAttribute(org.springframework.security.web.context.HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+                if(contexto instanceof org.springframework.security.core.context.SecurityContext sc &&
+                        sc.getAuthentication()!=null && email.equalsIgnoreCase(sc.getAuthentication().getName()))s.invalidate();
+            } catch(IllegalStateException ignorada) {}
+        }
         public void encerrarTodas(){for(var s:sessoes)try{s.invalidate();}catch(IllegalStateException ignored){}}
     }
     @Bean Sessoes sessoes(){return new Sessoes();}
@@ -25,12 +32,14 @@ public class AdministracaoConfig {
         Filter filter=(request,response,chain)->{
             var req=(HttpServletRequest)request;
             String caminho=req.getRequestURI().substring(req.getContextPath().length());
-            boolean exclusiva=("DELETE".equals(req.getMethod())&&"/api/biblioteca".equals(caminho))
+            boolean exclusiva=caminho.startsWith("/api/backups")
+                    ||("DELETE".equals(req.getMethod())&&"/api/biblioteca".equals(caminho))
                     ||("POST".equals(req.getMethod())&&"/api/biblioteca/transferir".equals(caminho));
             var lock=exclusiva?trava.writeLock():trava.readLock();lock.lock();
             try{chain.doFilter(request,response);}finally{lock.unlock();}
         };
         var registro=new FilterRegistrationBean<>(filter);
+        registro.setAsyncSupported(true);
         registro.setOrder(Ordered.HIGHEST_PRECEDENCE+20);registro.addUrlPatterns("/api/*");
         return registro;
     }

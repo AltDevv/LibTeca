@@ -32,11 +32,11 @@ public class SecurityConfig {
                 .requestMatchers("/", "/index.html", "/css/**", "/assets/**", "/config/**", "/controller/**",
                         "/dto/**", "/entity/**", "/enums/**", "/filter/**", "/handler/**", "/mapper/**",
                         "/repository/**", "/service/**", "/specification/**", "/telas/**", "/error").permitAll()
-                .requestMatchers("/api/auth/csrf", "/api/auth/entrar", "/api/auth/cadastro").permitAll()
+                .requestMatchers("/api/auth/csrf", "/api/auth/entrar", "/api/auth/cadastro", "/api/auth/recuperar", "/api/auth/redefinir").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/biblioteca").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/instalacao").permitAll()
-                .requestMatchers(HttpMethod.PUT, "/api/biblioteca").access((a,c) -> new AuthorizationDecision(acesso.administrador(a.get())))
-                .requestMatchers("/api/biblioteca/transferir").access((a,c) -> new AuthorizationDecision(acesso.administrador(a.get())))
+                .requestMatchers(HttpMethod.PUT, "/api/biblioteca", "/api/biblioteca/funcionalidades", "/api/biblioteca/limites").access((a,c) -> new AuthorizationDecision(acesso.administrador(a.get())))
+                .requestMatchers("/api/biblioteca/transferir", "/api/email/**", "/api/atividades", "/api/backups/**").access((a,c) -> new AuthorizationDecision(acesso.administrador(a.get())))
                 .requestMatchers(HttpMethod.DELETE, "/api/biblioteca").access((a,c) -> new AuthorizationDecision(acesso.administrador(a.get())))
                 .requestMatchers(HttpMethod.GET, "/api/livros/**", "/api/autores", "/api/categorias", "/api/editoras",
                         "/api/catalogo/**", "/capas/**").permitAll()

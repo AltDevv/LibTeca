@@ -32,7 +32,12 @@ public class BibliotecaService {
     @Transactional(readOnly=true)
     public BibliotecaResponse informacoes() {
         Biblioteca b=bibliotecas.findById(1L).orElseThrow();
-        return new BibliotecaResponse(b.getNome(),b.getSite(),b.getConfigurada()==1,possuiAdministrador(),b.getAcervoIniciado()==1);
+        return new BibliotecaResponse(b.getNome(),b.getSite(),b.getConfigurada()==1,possuiAdministrador(),b.getAcervoIniciado()==1,b.getFuncionalidades(),b.getSobreNos(),b.getLimites());
+    }
+    @Transactional
+    public Limites atualizarLimites(Limites limites) {
+        bloquear().setLimites(limites);
+        return limites;
     }
     public void exigirConfigurada() {
         if (!informacoes().configurada()) throw new ResponseStatusException(HttpStatus.CONFLICT,"O responsável precisa configurar a biblioteca antes dos cadastros");
@@ -59,7 +64,7 @@ public class BibliotecaService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override public void afterCommit() { instalacao.invalidar(); }
         });
-        return new BibliotecaResponse(b.getNome(),b.getSite(),true,true,b.getAcervoIniciado()==1);
+        return new BibliotecaResponse(b.getNome(),b.getSite(),true,true,b.getAcervoIniciado()==1,b.getFuncionalidades(),b.getSobreNos(),b.getLimites());
     }
     @Transactional
     public BibliotecaResponse atualizar(BibliotecaRequest request) {
@@ -68,9 +73,10 @@ public class BibliotecaService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override public void afterCommit() { instalacao.invalidar(); }
         });
-        return new BibliotecaResponse(b.getNome(),b.getSite(),true,possuiAdministrador(),b.getAcervoIniciado()==1);
+        return new BibliotecaResponse(b.getNome(),b.getSite(),true,possuiAdministrador(),b.getAcervoIniciado()==1,b.getFuncionalidades(),b.getSobreNos(),b.getLimites());
     }
     private void aplicar(Biblioteca b,BibliotecaRequest request) {
         b.setNome(request.nome().trim());b.setSite(request.site());b.setConfigurada(1);
+        if(request.sobreNos()!=null)b.setSobreNos(request.sobreNos().isBlank()?Biblioteca.SOBRE_PADRAO:request.sobreNos().trim());
     }
 }
