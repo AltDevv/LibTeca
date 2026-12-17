@@ -65,6 +65,37 @@ class AdministracaoTests {
     }
     String transferencia(String password){return "{\"funcionarioId\":"+jdbc.queryForObject("select idfuncionario from funcionario where idusuario=?",Long.class,novo)+",\"senhaAtual\":\""+password+"\"}";}
     String apagar(String nome,String password){return "{\"nomeBiblioteca\":\""+nome+"\",\"senhaAtual\":\""+password+"\"}";}
+    @Autowired BackupService backups;
+    @Test void copiaCriptografadaRestauraDadosArquivosELimites() throws Exception {
+        String corpo="{\"senhaAtual\":\""+senha+"\",\"chave\":\"chave-privada-teste\",\"nome\":\"Biblioteca Teste\"}";
+        var adm=user("admin@teste.local");
+        var funcionarioAtivo=user("funcionario@teste.local");
+        mvc.perform(get("/api/backups").with(funcionarioAtivo)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/atividades").with(funcionarioAtivo)).andExpect(status().isForbidden());
+        for(var login:List.of(funcionarioAtivo,adm)){
+            mvc.perform(put("/api/biblioteca/limites").with(login).with(csrf()).contentType("application/json")
+                    .content("{\"fisicos\":5,\"digitais\":17}")).andExpect(login==adm?status().isOk():status().isForbidden());
+        }
+        assertEquals(5,biblioteca.informacoes().limites().fisicos());
+        mvc.perform(get("/api/atividades").with(adm)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].recurso").value("biblioteca/limites"));
+        mvc.perform(post("/api/backups").with(adm).with(csrf()).contentType("application/json").content(corpo))
+                .andExpect(status().isOk()).andExpect(content().contentType("application/zip"));
+        String rota="/api/backups/"+backups.listar().get(0).id()+"/restaurar";
+        var capa=pasta.resolve("arquivos/capas/teste.dat");
+        Files.writeString(capa,"alterada");
+        jdbc.update("UPDATE usuario SET nome_usuario='Personagem' WHERE idusuario=?",novo);
+        biblioteca.atualizarLimites(Limites.padrao());
+        mvc.perform(post(rota).with(adm).with(csrf()).contentType("application/json").content(corpo.replace("privada","errada")))
+                .andExpect(status().isBadRequest());
+        assertEquals("alterada",Files.readString(capa));
+        assertEquals("Personagem",repository.findById(novo).orElseThrow().getNome());
+        mvc.perform(post(rota).with(adm).with(csrf()).contentType("application/json").content(corpo)).andExpect(status().isOk());
+        assertEquals(17,biblioteca.informacoes().limites().digitais());
+        assertEquals("arquivo teste",Files.readString(capa));
+        assertEquals("Atendente",repository.findById(novo).orElseThrow().getNome());
+    }
+
     @Test void somenteAdministradorGerenciaFuncionariosSemSolicitacoes()throws Exception{
         Long candidato=usuarios.adicionarUsuario(new UsuarioRequest("Candidato","candidato@teste.local",senha)).id();
         String cadastro="{\"usuarioId\":"+candidato+",\"dataAdmissao\":\""+LocalDate.now()+"\",\"ativo\":true}";
