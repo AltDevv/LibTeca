@@ -8,6 +8,7 @@ import com.libteca.handler.livro.exception.LivroIndisponivelException;
 import com.libteca.handler.usuario.exception.UsuarioNaoEncontradoException;
 import com.libteca.mapper.EmprestimoMapper;
 import com.libteca.repository.*;
+import com.libteca.service.NotificacaoService;
 import com.libteca.service.ExemplarService;
 import com.libteca.service.FuncionarioService;
 import com.libteca.service.reserva.ReservaLancamentoService;
@@ -24,6 +25,7 @@ import java.util.List;
 @Transactional
 public class EmprestimoService {
 
+    private final NotificacaoService avisos;
     private final EmprestimoRepository emprestimoRepository;
     private final UsuarioRepository usuarioRepository;
     private final ReservaRepository reservaRepository;
@@ -35,7 +37,8 @@ public class EmprestimoService {
     public EmprestimoService(EmprestimoRepository emprestimoRepository, UsuarioRepository usuarioRepository,
                              ReservaRepository reservaRepository, EmprestimoMapper emprestimoMapper,
                              ExemplarService exemplarService, FuncionarioService funcionarioService,
-                             ReservaLancamentoService reservaLancamentoService) {
+                             ReservaLancamentoService reservaLancamentoService, NotificacaoService avisos) {
+        this.avisos = avisos;
         this.emprestimoRepository = emprestimoRepository;
         this.usuarioRepository = usuarioRepository;
         this.reservaRepository = reservaRepository;
@@ -123,7 +126,13 @@ public class EmprestimoService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Você já possui uma leitura ativa deste livro");
         if (aguardarRecebimento) emprestimo.setStatus(StatusEmprestimo.PENDENTE);
         exemplar.setStatus(virtual ? StatusExemplar.DISPONIVEL : aguardarRecebimento ? StatusExemplar.RESERVADO : StatusExemplar.EMPRESTADO);
-        return emprestimoMapper.toResponse(emprestimoRepository.save(emprestimo));
+        emprestimoRepository.save(emprestimo);
+        return resultado(emprestimo);
+    }
+
+    private EmprestimoResponse resultado(Emprestimo emprestimo) {
+        avisos.emprestimo(emprestimo);
+        return emprestimoMapper.toResponse(emprestimo);
     }
 
     public EmprestimoResponse confirmarRecebimento(Long id, Long funcionarioId) {
@@ -142,7 +151,7 @@ public class EmprestimoService {
         exemplarService.recarregar(emprestimo);
         emprestimo.setFuncionario(funcionario);
         exemplar.setStatus(StatusExemplar.EMPRESTADO);
-        return emprestimoMapper.toResponse(emprestimo);
+        return resultado(emprestimo);
     }
 
     public EmprestimoResponse cancelarSolicitacao(Long id) {
@@ -156,7 +165,7 @@ public class EmprestimoService {
         // Cancelamento não registra uma devolução que não aconteceu.
         emprestimoRepository.flush();
         reservaLancamentoService.atualizarDisponibilidade(exemplar);
-        return emprestimoMapper.toResponse(emprestimo);
+        return resultado(emprestimo);
     }
 
     private void validarRecebimentoPendente(Emprestimo emprestimo) {
@@ -187,10 +196,11 @@ public class EmprestimoService {
         emprestimo.setStatus(StatusEmprestimo.DEVOLVIDO);
         emprestimoRepository.flush();
         reservaLancamentoService.atualizarDisponibilidade(exemplar);
-        return emprestimoMapper.toResponse(emprestimo);
+        return resultado(emprestimo);
     }
 
-    public void processarEmprestimosExpirados() {
+    public boolean processarEmprestimosExpirados() {
+        boolean alterou = false;
         for (Emprestimo candidato : emprestimoRepository.findByStatusAndDataExpiracaoBefore(StatusEmprestimo.ATIVO, LocalDate.now())) {
             exemplarService.bloquear(candidato.getExemplar().getId());
             Emprestimo emprestimo = emprestimoRepository.buscarParaAtualizar(candidato.getId()).orElseThrow();
@@ -198,8 +208,11 @@ public class EmprestimoService {
             if (emprestimo.getDataDevolucao() == null && emprestimo.getStatus() == StatusEmprestimo.ATIVO) {
                 // Vencimento não significa devolução e não libera o exemplar.
                 emprestimo.setStatus(StatusEmprestimo.EXPIRADO);
+                avisos.emprestimo(emprestimo);
+                alterou = true;
             }
         }
+        return alterou;
     }
 
     public void apagarEmprestimo(Long id) {

@@ -16,15 +16,23 @@ public class ReservaLancamentoService {
     public static final List<StatusReserva> EM_ANDAMENTO =
             List.of(StatusReserva.ATIVA, StatusReserva.DISPONIVEL_PARA_RETIRADA);
 
+    private final com.libteca.service.NotificacaoService avisos;
     private final ReservaRepository reservaRepository;
     private final EmprestimoRepository emprestimoRepository;
     private final ExemplarService exemplarService;
 
     public ReservaLancamentoService(ReservaRepository reservaRepository, EmprestimoRepository emprestimoRepository,
-                                    ExemplarService exemplarService) {
+                                    ExemplarService exemplarService, com.libteca.service.NotificacaoService avisos) {
+        this.avisos = avisos;
         this.reservaRepository = reservaRepository;
         this.emprestimoRepository = emprestimoRepository;
         this.exemplarService = exemplarService;
+    }
+
+    private void liberar(Reserva reserva) {
+        if (reserva.getStatus() == StatusReserva.DISPONIVEL_PARA_RETIRADA) return;
+        reserva.setStatus(StatusReserva.DISPONIVEL_PARA_RETIRADA);
+        avisos.reservaDisponivel(reserva);
     }
 
     // O chamador já bloqueou o exemplar na transação.
@@ -34,7 +42,7 @@ public class ReservaLancamentoService {
                     ? StatusExemplar.INDISPONIVEL : StatusExemplar.DISPONIVEL);
             if (!exemplar.getLivro().getDataLancamento().isAfter(LocalDate.now()))
                 for (Reserva reserva : reservaRepository.findByExemplarIdAndStatusInOrderByDataReservaAscIdAsc(exemplar.getId(), EM_ANDAMENTO))
-                    reserva.setStatus(StatusReserva.DISPONIVEL_PARA_RETIRADA);
+                    liberar(reserva);
             return;
         }
         List<Emprestimo> emprestimos = emprestimoRepository.buscarEmAndamentoPorExemplar(exemplar.getId());
@@ -48,20 +56,21 @@ public class ReservaLancamentoService {
         if (!reservas.isEmpty()) {
             Reserva reserva = reservas.get(0);
             exemplarService.recarregar(reserva);
-            reserva.setStatus(exemplar.getLivro().getDataLancamento().isAfter(LocalDate.now())
-                    ? StatusReserva.ATIVA : StatusReserva.DISPONIVEL_PARA_RETIRADA);
+            if (exemplar.getLivro().getDataLancamento().isAfter(LocalDate.now())) reserva.setStatus(StatusReserva.ATIVA);
+            else liberar(reserva);
             exemplar.setStatus(StatusExemplar.RESERVADO);
         } else {
             exemplar.setStatus(StatusExemplar.DISPONIVEL);
         }
     }
 
-    public void processarReservasDeLancamento() {
+    public boolean processarReservasDeLancamento() {
         List<Reserva> reservas = reservaRepository.findByStatusAndExemplarLivroDataLancamentoLessThanEqual(
                 StatusReserva.ATIVA, LocalDate.now());
         for (Reserva reserva : reservas) {
             Exemplar exemplar = exemplarService.bloquear(reserva.getExemplar().getId());
             atualizarDisponibilidade(exemplar);
         }
+        return reservas.stream().anyMatch(r -> r.getStatus() == StatusReserva.DISPONIVEL_PARA_RETIRADA);
     }
 }

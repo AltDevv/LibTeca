@@ -16,6 +16,11 @@ public interface EmprestimoRepository extends JpaRepository<Emprestimo, Long> {
     long countByExemplarIdAndStatusAndDataDevolucaoIsNullAndDataExpiracaoGreaterThanEqual(Long id, StatusEmprestimo status, LocalDate hoje);
 
     java.util.List<Emprestimo> findByUsuarioIdOrderByIdDesc(Long usuarioId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from Emprestimo e where e.usuario.id = :usuarioId and e.dataDevolucao is null and e.status in (com.libteca.enums.StatusEmprestimo.PENDENTE, com.libteca.enums.StatusEmprestimo.ATIVO, com.libteca.enums.StatusEmprestimo.EXPIRADO)")
+    List<Emprestimo> buscarEmAndamentoPorUsuario(@Param("usuarioId") Long usuarioId);
+    List<Emprestimo> findByStatusAndDataExpiracao(StatusEmprestimo status, LocalDate data);
     List<Emprestimo> findByStatusAndDataExpiracaoBefore(StatusEmprestimo status, LocalDate data);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
