@@ -26,6 +26,7 @@ import java.util.List;
 public class EmprestimoService {
 
     private final NotificacaoService avisos;
+    private final BibliotecaRepository bibliotecas;
     private final EmprestimoRepository emprestimoRepository;
     private final UsuarioRepository usuarioRepository;
     private final ReservaRepository reservaRepository;
@@ -37,8 +38,10 @@ public class EmprestimoService {
     public EmprestimoService(EmprestimoRepository emprestimoRepository, UsuarioRepository usuarioRepository,
                              ReservaRepository reservaRepository, EmprestimoMapper emprestimoMapper,
                              ExemplarService exemplarService, FuncionarioService funcionarioService,
-                             ReservaLancamentoService reservaLancamentoService, NotificacaoService avisos) {
+                             ReservaLancamentoService reservaLancamentoService, NotificacaoService avisos,
+                             BibliotecaRepository bibliotecas) {
         this.avisos = avisos;
+        this.bibliotecas = bibliotecas;
         this.emprestimoRepository = emprestimoRepository;
         this.usuarioRepository = usuarioRepository;
         this.reservaRepository = reservaRepository;
@@ -70,6 +73,7 @@ public class EmprestimoService {
     }
 
     public EmprestimoResponse adicionarEmprestimoDigital(EmprestimoRequest request) {
+        bloquearUsuario(request.usuarioId());
         Exemplar exemplar = exemplarService.bloquearVirtualDisponivel(request.exemplarId());
         return registrarEmprestimo(new EmprestimoRequest(exemplar.getId(), request.usuarioId(),
                 request.funcionarioId(), request.dataPrevistaDevolucao(), request.prazo()), null);
@@ -85,9 +89,11 @@ public class EmprestimoService {
 
     private EmprestimoResponse registrarEmprestimo(EmprestimoRequest request, Long reservaId, boolean aguardarRecebimento) {
         validarPrazo(request.dataPrevistaDevolucao());
+        bloquearUsuario(request.usuarioId());
         Exemplar exemplar = exemplarService.bloquear(request.exemplarId());
         exemplarService.recarregar(exemplar);
         boolean virtual = exemplar.getTipo() == TypeLivro.VIRTUAL;
+        validarLimite(request.usuarioId(), exemplar.getTipo());
         if (aguardarRecebimento && exemplar.getTipo() != TypeLivro.FISICO)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Somente o exemplar físico aguarda recebimento");
         Usuario usuario = usuarioRepository.findById(request.usuarioId())
@@ -133,6 +139,25 @@ public class EmprestimoService {
     private EmprestimoResponse resultado(Emprestimo emprestimo) {
         avisos.emprestimo(emprestimo);
         return emprestimoMapper.toResponse(emprestimo);
+    }
+
+    private void bloquearUsuario(Long usuarioId) {
+        if (usuarioRepository.bloquearEmprestimos(usuarioId) == 0)
+            throw new UsuarioNaoEncontradoException("Usuário não encontrado");
+    }
+
+    private void validarLimite(Long usuarioId, TypeLivro tipo) {
+        long quantidade = emprestimoRepository.buscarEmAndamentoPorUsuario(usuarioId).stream()
+                .filter(e -> e.getExemplar().getTipo() == tipo)
+                .filter(e -> tipo == TypeLivro.FISICO || (e.getStatus() == StatusEmprestimo.ATIVO
+                        && !e.getDataExpiracao().isBefore(LocalDate.now())))
+                .count();
+        var limites = bibliotecas.findById(1L).orElseThrow().getLimites();
+        int limite = tipo == TypeLivro.FISICO ? limites.fisicos() : limites.digitais();
+        if (quantidade >= limite)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, tipo == TypeLivro.FISICO
+                    ? "Limite de " + limite + " livros físicos por usuário. Devolva um livro ou cancele um pedido pendente."
+                    : "Limite de " + limite + " livros digitais em leitura. Encerre uma leitura para obter outro livro.");
     }
 
     public EmprestimoResponse confirmarRecebimento(Long id, Long funcionarioId) {
