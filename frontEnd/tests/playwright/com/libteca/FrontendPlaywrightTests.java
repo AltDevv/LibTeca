@@ -77,6 +77,40 @@ class FrontendPlaywrightTests {
         }}
         finally{try{contexto.tracing().stop(new Tracing.StopOptions().setPath(destino.resolve("trace.zip")));}finally{contexto.close();}}
     }
+    @Test @DisplayName("26 — Administrador ajusta limites e abre a etiqueta de um exemplar físico")
+    void limitesEEtiqueta(){
+        entrar("admin");
+        abrir("configuracao");
+        pagina.locator("#form-limites [name=fisicos]").fill("5");
+        botao("Salvar limites").click();
+        assertThat(pagina.getByText("Limites atualizados.")).isVisible();
+        pagina.reload();
+        assertThat(pagina.locator("#form-limites [name=fisicos]")).hasValue("5");
+        abrir("exemplares");
+        pagina.locator("[data-acao=etiqueta][data-id='1']").click();
+        assertThat(pagina.locator(".etiqueta")).containsText("Viagem de Teste");
+        pagina.waitForFunction("document.querySelector('.etiqueta img')?.naturalWidth===420");
+        abrir("livro/1?exemplar=1");
+        assertThat(pagina.locator(".balcao")).containsText("TESTE-1");
+        botao("Novo empréstimo").click();
+        assertThat(pagina.locator("#modal [name=exemplarId]")).hasValue("1");
+    }
+
+    @Test @DisplayName("27 — Preferência de tema e recomendações do leitor")
+    void temaESugestoes(){
+        entrar("leitor");
+        jdbc.update("INSERT INTO favorito(idusuario,idlivro) VALUES (3,1)");
+        abrir("inicio");
+        assertThat(pagina.locator("[aria-label=Recomendações] .book-card")).containsText("Jardim de Teste");
+        botao("Explorar").click();
+        pagina.locator("[data-acao=tema]").click();
+        pagina.reload();
+        assertThat(pagina.locator("html")).hasClass("escuro");
+        pagina.setViewportSize(375,812);
+        assertThat(pagina.locator(".sino")).isVisible();
+        org.junit.jupiter.api.Assertions.assertEquals(true,pagina.evaluate("document.documentElement.scrollWidth<=window.innerWidth"));
+    }
+
     void abrir(String rota){pagina.navigate("http://127.0.0.1:"+porta+"/#/"+rota);}
     Locator botao(String nome){return pagina.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName(nome).setExact(true));}
     void entrar(String conta){
@@ -171,6 +205,80 @@ class FrontendPlaywrightTests {
         abrir("emprestimos");assertThat(pagina.locator(".loan-row")).containsText("Aguardando entrega pelo funcionário");assertThat(pagina.locator("[data-acao=entregar-gestao]")).hasCount(0);
         assertThat(pagina.locator(".loan-row")).containsText("2 meses");botao("Cancelar solicitação").click();confirmar();assertThat(pagina.locator(".loan-row")).containsText("Cancelado");
     }
+    @Test @DisplayName("24 — Solicitação, entrega e devolução aparecem em sessões distintas sem recarregar")
+    void circulacaoEmTempoReal(){
+        entrar("funcionario");
+        abrir("circulacao");
+        assertThat(pagina.locator(".loan-row")).hasCount(0);
+        assertThat(pagina.locator("#conteudo h1")).hasText("Empréstimos");
+        pagina.evaluate("window.marcadorSse=1");
+        try(var outro=browser.newContext()){
+            Page leitor=outro.newPage();
+            leitor.setDefaultTimeout(10000);
+            leitor.navigate("http://127.0.0.1:"+porta+"/#/login");
+            leitor.locator("#form-auth [name=email]").fill("leitor@teste.local");
+            leitor.locator("#form-auth [name=senha]").fill("SenhaTeste123!");
+            leitor.locator("#form-auth button").click();
+            assertThat(leitor.locator("#conteudo h1")).hasText("Catálogo");
+            leitor.locator(".book-card-link[href='#/livro/1']").click();
+            leitor.locator("[data-acao=opcoes-livro]").click();
+            leitor.locator("#modal [data-acao=emprestar-fisico]").click();
+            leitor.getByLabel("Tempo de empréstimo").selectOption("UMA_SEMANA");
+            leitor.locator("#confirmar-acao").click();
+            assertThat(leitor.locator("#modal")).not().isVisible();
+            leitor.navigate("http://127.0.0.1:"+porta+"/#/emprestimos");
+            assertThat(leitor.locator(".loan-row")).containsText("Aguardando entrega");
+            leitor.evaluate("window.marcadorSse=2");
+            assertThat(pagina.locator(".loan-row")).containsText("Viagem de Teste");
+            botao("Confirmar entrega").click();confirmar();
+            assertThat(leitor.locator(".loan-row")).containsText("Devolva na biblioteca");
+            assertThat(leitor.locator(".sino span")).hasText("2");
+            assertThat(pagina.locator(".sino span")).isHidden();
+            botao("Devolver").click();confirmar();
+            assertThat(leitor.locator(".loan-row")).containsText("Devolvido");
+            assertThat(leitor.locator(".sino span")).hasText("3");
+            leitor.locator(".sino").click();
+            assertThat(leitor.locator(".aviso-item.pendente")).hasCount(3);
+            leitor.locator("[data-acao=ler-todas]").click();
+            assertThat(leitor.locator(".aviso-item.pendente")).hasCount(0);
+            assertThat(leitor.locator(".sino span")).isHidden();
+            org.junit.jupiter.api.Assertions.assertEquals(1,pagina.evaluate("window.marcadorSse"));
+            org.junit.jupiter.api.Assertions.assertEquals(2,leitor.evaluate("window.marcadorSse"));
+        }
+    }
+
+    @Test @DisplayName("25 — O catálogo público acompanha a edição e preserva a pesquisa e o formulário aberto")
+    void catalogoEmTempoReal(){
+        entrar("admin");
+        abrir("livro/1");
+        try(var publico=browser.newContext()){
+            Page visitante=publico.newPage();
+            visitante.navigate("http://127.0.0.1:"+porta+"/#/catalogo");
+            var busca=visitante.getByLabel("Buscar no acervo");
+            busca.fill("Viagem");
+            visitante.locator("#filtro-livros button[type=submit]").click();
+            var resultado=visitante.locator(".book-card h3");
+            assertThat(resultado).hasText("Viagem de Teste");
+            busca.fill("texto ainda não enviado");
+            var cadastro=contexto.newPage();
+            cadastro.navigate("http://127.0.0.1:"+porta+"/#/acervo");
+            cadastro.locator("[data-acao=novo]").click();
+            var rascunho=cadastro.locator("#form-cadastro [name=titulo]");
+            rascunho.fill("Meu rascunho");
+            botao("Editar livro").click();
+            var titulo=pagina.locator("#form-cadastro [name=titulo]");
+            assertThat(titulo).hasValue("Viagem de Teste");
+            titulo.fill("Viagem pelo Brasil");
+            botao("Salvar alterações").click();
+            assertThat(resultado).hasText("Viagem pelo Brasil");
+            assertThat(busca).hasValue("texto ainda não enviado");
+            assertThat(rascunho).hasValue("Meu rascunho");
+            cadastro.keyboard().press("Escape");
+            assertThat(cadastro.locator(".book-grid")).containsText("Viagem pelo Brasil");
+            cadastro.close();
+        }
+    }
+
     @Test @DisplayName("11 — Leitor escolhe os três prazos no empréstimo digital")
     void prazosDigitais() throws Exception {
         Path arquivo=PASTA.resolve("arquivos/livros/prazo.pdf");
