@@ -57,6 +57,9 @@ public class MinhaContaService {
         acesso.dono(emprestimo.getUsuario().getId());
         return emprestimoService.cancelarSolicitacao(id);
     }
+    public EmprestimoResponse renovar(Long id, LocalDate vencimento) {
+        return emprestimoService.renovar(id,acesso.atual().getId(),vencimento);
+    }
     public EmprestimoResponse devolver(Long id) {
         var emprestimo=emprestimos.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         acesso.dono(emprestimo.getUsuario().getId());

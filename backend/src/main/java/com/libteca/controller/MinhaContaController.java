@@ -28,6 +28,10 @@ public class MinhaContaController {
     @GetMapping("/reservas") public List<ReservaResponse> reservas(){ return conta.reservas(); }
     @PostMapping("/reservas/{exemplarId}") public ReservaResponse reservar(@PathVariable Long exemplarId){ return conta.reservar(exemplarId); }
     @PostMapping("/emprestimos/{exemplarId}") public EmprestimoResponse emprestar(@PathVariable Long exemplarId, @Valid @RequestBody com.libteca.dto.emprestimo.PrazoRequest request){ return conta.emprestar(exemplarId,request.prazo()); }
+    @PatchMapping("/emprestimos/{id}/renovar")
+    public EmprestimoResponse renovar(@PathVariable Long id, @RequestParam java.time.LocalDate vencimento) {
+        return conta.renovar(id,vencimento);
+    }
     @PatchMapping("/emprestimos/{id}/devolver") public EmprestimoResponse devolver(@PathVariable Long id){ return conta.devolver(id); }
     @PatchMapping("/emprestimos/{id}/receber") public EmprestimoResponse receber(@PathVariable Long id){ return conta.confirmarRecebimento(id); }
     @PatchMapping("/emprestimos/{id}/cancelar") public EmprestimoResponse cancelarEmprestimo(@PathVariable Long id){ return conta.cancelarEmprestimo(id); }

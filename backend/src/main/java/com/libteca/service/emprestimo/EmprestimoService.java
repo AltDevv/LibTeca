@@ -25,6 +25,7 @@ import java.util.List;
 @Transactional
 public class EmprestimoService {
 
+    private final LivroRepository livros;
     private final NotificacaoService avisos;
     private final BibliotecaRepository bibliotecas;
     private final EmprestimoRepository emprestimoRepository;
@@ -39,7 +40,8 @@ public class EmprestimoService {
                              ReservaRepository reservaRepository, EmprestimoMapper emprestimoMapper,
                              ExemplarService exemplarService, FuncionarioService funcionarioService,
                              ReservaLancamentoService reservaLancamentoService, NotificacaoService avisos,
-                             BibliotecaRepository bibliotecas) {
+                             BibliotecaRepository bibliotecas, LivroRepository livros) {
+        this.livros = livros;
         this.avisos = avisos;
         this.bibliotecas = bibliotecas;
         this.emprestimoRepository = emprestimoRepository;
@@ -203,6 +205,27 @@ public class EmprestimoService {
         if (prazo == null || prazo.isBefore(LocalDate.now())) {
             throw new IllegalArgumentException("Informe uma data prevista de devolução igual ou posterior a hoje");
         }
+    }
+
+    public EmprestimoResponse renovar(Long id, Long usuarioId, LocalDate vencimento) {
+        var atual = buscarEmprestimo(id);
+        if (!atual.getUsuario().getId().equals(usuarioId))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Este empréstimo pertence a outra conta");
+        Long livro = atual.getExemplar().getLivro().getId();
+        livros.bloquearReservas(livro);
+        var exemplar = exemplarService.bloquear(atual.getExemplar().getId());
+        var e = emprestimoRepository.buscarParaAtualizar(id).orElseThrow();
+        exemplarService.recarregar(e);
+        if(e.getStatus()!=StatusEmprestimo.ATIVO || e.getDataDevolucao()!=null ||
+                e.getDataExpiracao().isBefore(LocalDate.now()) || !e.getDataExpiracao().equals(vencimento))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"O prazo mudou ou o empréstimo não está mais ativo.");
+        var fila = reservaRepository.findByExemplarLivroIdAndStatusIn(livro, ReservaLancamentoService.EM_ANDAMENTO);
+        if(fila.stream().anyMatch(r -> r.getExemplar().getTipo()==exemplar.getTipo() && !r.getUsuario().getId().equals(usuarioId)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Há outra pessoa aguardando este livro. Não é possível renovar.");
+        // Registros anteriores à escolha de prazo seguiam o período de 14 dias.
+        e.setDataExpiracao(e.getPrazo()==null?vencimento.plusDays(14):e.getPrazo().calcular(vencimento));
+        avisos.renovado(e);
+        return emprestimoMapper.toResponse(e);
     }
 
     public EmprestimoResponse devolverEmprestimo(Long id) {
