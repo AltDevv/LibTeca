@@ -17,5 +17,7 @@ public record LivroResponse(
         Integer numeroDePaginas,
         LocalDate dataLancamento,
         Integer limiteReservas,
-        long reservasEmAndamento
+        long reservasEmAndamento,
+        String isbn, String sinopse, LocalDate dataCadastro, boolean destaque,
+        long totalEmprestimos, long exemplaresDisponiveis, boolean banner
 ) {}

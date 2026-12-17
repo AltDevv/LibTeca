@@ -60,6 +60,21 @@ public class Livro {
     @Column(name = "data_lancamento", nullable = false)
     private LocalDate dataLancamento;
 
+    @Size(max = 20)
+    @Column(name = "isbn", length = 20)
+    private String isbn;
+    @Size(max = 4000)
+    @Column(name = "sinopse", length = 4000)
+    private String sinopse;
+    @Column(name = "data_cadastro")
+    private LocalDate dataCadastro = LocalDate.now();
+    @Column(name = "destaque", nullable = false)
+    private Integer destaque = 0;
+    @org.hibernate.annotations.Formula("(select count(*) from emprestimo p join exemplar e on e.idexemplar=p.idexemplar where e.idlivro=idlivro and p.status_emprestimo in ('ATIVO','EXPIRADO','DEVOLVIDO'))")
+    private Long totalEmprestimos = 0L;
+    @org.hibernate.annotations.Formula("(select count(*) from exemplar e where e.idlivro=idlivro and e.status_exemplar='DISPONIVEL')")
+    private Long exemplaresDisponiveis = 0L;
+
     // Zero desativa novas reservas; reservas já feitas são preservadas.
     @NotNull
     @Min(0)

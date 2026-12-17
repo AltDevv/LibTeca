@@ -17,6 +17,19 @@ public class LivroSpecification {
             List<Predicate> predicates = new ArrayList<>();
             query.distinct(true);
 
+            if (temTexto(filtro.getQ())) {
+                String busca=termo(filtro.getQ());
+                predicates.add(criteriaBuilder.or(
+                    criteriaBuilder.like(criteriaBuilder.lower(root.get("titulo")),busca),
+                    criteriaBuilder.like(criteriaBuilder.lower(root.get("isbn")),busca),
+                    criteriaBuilder.like(criteriaBuilder.lower(root.get("sinopse")),busca),
+                    criteriaBuilder.like(criteriaBuilder.lower(root.join("autores",JoinType.LEFT).get("nome")),busca),
+                    criteriaBuilder.like(criteriaBuilder.lower(root.join("categorias",JoinType.LEFT).get("nome")),busca),
+                    criteriaBuilder.like(criteriaBuilder.lower(root.join("editora",JoinType.LEFT).get("nome")),busca)));
+            }
+            if(Boolean.TRUE.equals(filtro.getDestaque()))predicates.add(criteriaBuilder.equal(root.get("destaque"),1));
+            if(Boolean.TRUE.equals(filtro.getNovidades()))predicates.add(criteriaBuilder.lessThanOrEqualTo(root.get("dataLancamento"),LocalDate.now()));
+            if(Boolean.TRUE.equals(filtro.getMaisLidos()))predicates.add(criteriaBuilder.gt(root.get("totalEmprestimos"),0));
             if (temTexto(filtro.getTitulo())) {
                 predicates.add(criteriaBuilder.like(criteriaBuilder.lower(root.get("titulo")), termo(filtro.getTitulo())));
             }
@@ -49,9 +62,10 @@ public class LivroSpecification {
             if (filtro.getTipoLivro() != null) {
                 Subquery<Long> tipos = query.subquery(Long.class);
                 Root<Exemplar> exemplar = tipos.from(Exemplar.class);
-                tipos.select(exemplar.get("id")).where(
-                        criteriaBuilder.equal(exemplar.get("livro"), root),
-                        criteriaBuilder.equal(exemplar.get("tipo"), filtro.getTipoLivro()));
+                List<Predicate> condicoes = new ArrayList<>();
+                condicoes.add(criteriaBuilder.equal(exemplar.get("livro"), root));
+                condicoes.add(criteriaBuilder.equal(exemplar.get("tipo"), filtro.getTipoLivro()));
+                tipos.select(exemplar.get("id")).where(condicoes.toArray(new Predicate[0]));
                 predicates.add(criteriaBuilder.exists(tipos));
             }
             if (filtro.getQuantidadeDisponivel() != null || filtro.getQuantidadeMinima() != null || filtro.getQuantidadeMaxima() != null) {

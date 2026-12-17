@@ -37,7 +37,7 @@ public class LivroController {
 
     @PostMapping
     public LivroResponse adicionarLivro(@Valid @RequestBody LivroRequest request) {
-        return livroService.adicionarLivro(new LivroRequest(request.titulo(), request.autoresIds(), request.categoriasIds(), request.editoraId(), acesso.funcionarioAtual(), request.capa(), request.numeroDePaginas(), request.dataLancamento(), request.limiteReservas()));
+        return livroService.adicionarLivro(new LivroRequest(request.titulo(), request.autoresIds(), request.categoriasIds(), request.editoraId(), acesso.funcionarioAtual(), request.capa(), request.numeroDePaginas(), request.dataLancamento(), request.limiteReservas(), request.isbn(), request.sinopse(), request.destaque(),request.banner()));
     }
 
     @PutMapping("/{id}")
@@ -60,7 +60,9 @@ public class LivroController {
     @GetMapping("/buscar")
     public Page<LivroResponse> buscar(
             @Valid LivroFiltro filtro,
-            Pageable pageable) {
+            Pageable pageable,org.springframework.security.core.Authentication auth) {
+        if(filtro.getDestaque()!=null&&!acesso.gestao(auth))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN,"A seleção editorial é gerenciada pela equipe");
 
         return livroService.buscar(filtro, pageable);
     }

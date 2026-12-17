@@ -12,8 +12,21 @@ public record LivroRequest(
         @Size(max = 255) String capa,
         @NotNull @Min(1) Integer numeroDePaginas,
         @NotNull LocalDate dataLancamento,
-        @Min(0) Integer limiteReservas
+        @Min(0) Integer limiteReservas,
+        @Size(max = 20) String isbn,
+        @Size(max = 4000) String sinopse,
+        Boolean destaque,
+        Boolean banner
 ) {
+    public LivroRequest(String titulo, Set<Long> autoresIds, Set<Long> categoriasIds, Long editoraId,
+                        Long funcionarioId, String capa, Integer numeroDePaginas, LocalDate dataLancamento, Integer limiteReservas,
+                        String isbn, String sinopse, Boolean destaque) {
+        this(titulo,autoresIds,categoriasIds,editoraId,funcionarioId,capa,numeroDePaginas,dataLancamento,limiteReservas,isbn,sinopse,destaque,null);
+    }
+    public LivroRequest(String titulo, Set<Long> autoresIds, Set<Long> categoriasIds, Long editoraId,
+                        Long funcionarioId, String capa, Integer numeroDePaginas, LocalDate dataLancamento, Integer limiteReservas) {
+        this(titulo,autoresIds,categoriasIds,editoraId,funcionarioId,capa,numeroDePaginas,dataLancamento,limiteReservas,null,null,null);
+    }
     public LivroRequest(String titulo, Set<Long> autoresIds, Set<Long> categoriasIds, Long editoraId,
                         Long funcionarioId, String capa, Integer numeroDePaginas, LocalDate dataLancamento) {
         this(titulo, autoresIds, categoriasIds, editoraId, funcionarioId, capa, numeroDePaginas, dataLancamento, null);

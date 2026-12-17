@@ -12,6 +12,11 @@ import java.time.LocalDate;
 @Setter
 public class LivroFiltro {
 
+    @jakarta.validation.constraints.Size(max=200)
+    private String q;
+    private Boolean destaque;
+    private Boolean novidades;
+    private Boolean maisLidos;
     private String titulo;
     private String autor;
     private String categoria;
