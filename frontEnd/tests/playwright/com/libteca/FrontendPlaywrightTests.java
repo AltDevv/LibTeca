@@ -435,6 +435,27 @@ class FrontendPlaywrightTests {
         abrir("sobre");assertThat(pagina.locator(".about-copy")).hasText("Nossa biblioteca de teste.\nLivros para a comunidade.");
         pagina.reload();assertThat(pagina.locator(".about-copy")).containsText("Nossa biblioteca de teste.");
     }
+    @Test @DisplayName("19 — Limite de três retiradas físicas e liberação ao cancelar")
+    void limiteDeRetiradas(){
+        for(int i=3;i<=4;i++){
+            jdbc.update("insert into livro(idlivro,ideditora,idfuncionario,titulo,numero_de_paginas,data_lancamento,limite_reservas) values (?,1,1,?,120,'2020-01-01',3)",i,"Livro "+i);
+            jdbc.update("insert into exemplar(idexemplar,idlivro,status_exemplar,tipo_exemplar,data_aquisicao,codigo_patrimonio) values (?,?,'DISPONIVEL','FISICO','2020-01-01',?)",i,i,"TESTE-"+i);
+        }
+        entrar("leitor");
+        for(int i=1;i<=3;i++){
+            abrir("livro/"+i);botao("Retirar livro").click();
+            pagina.locator("#modal [data-acao=emprestar-fisico]").click();
+            pagina.locator("[name=prazo]").selectOption("UMA_SEMANA");confirmar();
+        }
+        abrir("livro/4");botao("Retirar livro").click();
+        assertThat(pagina.locator("#modal")).containsText("até 3 físicos");
+        assertThat(botao("Limite atingido")).isDisabled();
+        botao("Fechar").click();abrir("emprestimos");
+        assertThat(pagina.locator(".loan-row")).hasCount(3);
+        botao("Cancelar solicitação").first().click();confirmar();
+        abrir("livro/4");botao("Retirar livro").click();
+        assertThat(pagina.locator("#modal [data-acao=emprestar-fisico]")).isEnabled();
+    }
     @Test @DisplayName("15 — Navegação superior e opções de gestão no celular")
     void navegacaoSuperior()throws Exception {
         entrar("admin");abrir("inicio");
@@ -466,4 +487,200 @@ class FrontendPlaywrightTests {
         assertThat(pagina.locator("#menu-principal")).not().isVisible();
     }
 
+    @Test @DisplayName("23 — Gestão alterna entre capas e lista sem perder a busca")
+    void listaDeLivros() throws Exception {
+        entrar("admin");
+        assertThat(botao("Cadastrar livro")).hasCount(0);
+        botao("Gestão").click();
+        pagina.locator("#gestao-opcoes a[href='#/acervo']").click();
+        assertThat(pagina.locator("#conteudo h1")).hasText("Livros");
+        assertThat(botao("Cadastrar livro")).isVisible();
+        assertThat(pagina.locator(".book-card")).hasCount(2);
+        var lista=pagina.locator(".acervo-view [value=lista]");
+        var capas=pagina.locator(".acervo-view [value=capas]");
+        assertThat(capas).isChecked();
+        lista.check();
+        var linhas=pagina.locator(".acervo-list tbody tr");
+        assertThat(linhas).hasCount(2);
+        assertThat(linhas.first()).containsText("Autora Teste");
+        assertThat(linhas.first()).containsText("Editora Teste");
+        assertThat(linhas.first()).containsText("Aventura");
+        assertThat(botao("Excluir livro Viagem de Teste")).isVisible();
+        Path pasta=Path.of(System.getProperty("playwright.output","target/playwright"),"listaDeLivros");Files.createDirectories(pasta);
+        pagina.screenshot(new Page.ScreenshotOptions().setPath(pasta.resolve("desktop.png")));
+        pagina.getByLabel("Buscar no acervo").fill("Viagem");
+        botao("Buscar").click();
+        assertThat(linhas).hasCount(1);
+        capas.check();
+        assertThat(pagina.locator(".book-card h3")).hasText("Viagem de Teste");
+        lista.check();
+        botao("Editar livro Viagem de Teste").click();
+        assertThat(pagina.locator("#form-cadastro [name=titulo]")).hasValue("Viagem de Teste");
+        pagina.keyboard().press("Escape");
+        pagina.locator(".acervo-title").click();
+        assertThat(pagina.locator(".book-page h1")).hasText("Viagem de Teste");
+        pagina.locator(".book-back").click();
+        assertThat(lista).isChecked();
+        assertThat(linhas).hasCount(1);
+        assertThat(pagina.getByLabel("Buscar no acervo")).hasValue("Viagem");
+        for(int largura:new int[]{320,390}){
+            pagina.setViewportSize(largura,844);
+            org.junit.jupiter.api.Assertions.assertEquals(Boolean.TRUE,pagina.evaluate("document.documentElement.scrollWidth <= innerWidth && document.querySelector('.acervo-list table').offsetWidth <= document.querySelector('.acervo-list').offsetWidth"));
+        }
+    }
+
+    @Test @DisplayName("20 — Avaliação após a devolução pela própria conta e média pública")
+    void avaliarLivro() throws Exception {
+        entrar("leitor");abrir("livro/1");
+        var resumo=pagina.locator(".book-description h1 + .book-rating");
+        assertThat(resumo).containsText("Sem avaliações");
+        assertThat(pagina.locator(".book-facts")).containsText("Categoria");
+        assertThat(pagina.locator(".book-facts")).containsText("Aventura");
+        assertThat(pagina.locator(".book-description .eyebrow")).hasCount(0);
+        assertThat(resumo).containsText("depois de devolver este livro");
+        assertThat(botao("Avaliar")).hasCount(0);
+        botao("Retirar livro").click();
+        pagina.locator("#modal [data-acao=emprestar-fisico]").click();
+        pagina.getByLabel("Tempo de empréstimo").selectOption("UMA_SEMANA");confirmar();
+        abrir("emprestimos");assertThat(pagina.locator(".loan-row")).containsText("Aguardando entrega");
+        assertThat(botao("Avaliar livro")).hasCount(0);
+        sair();entrar("funcionario");abrir("circulacao");
+        botao("Confirmar entrega").click();confirmar();
+        botao("Devolver").click();confirmar();
+        assertThat(pagina.locator(".loan-row")).containsText("Devolvido");
+        assertThat(botao("Avaliar livro")).hasCount(0);
+        abrir("livro/1");assertThat(resumo).containsText("depois de devolver este livro");
+        sair();entrar("leitor");abrir("emprestimos");
+        botao("Avaliar livro").click();
+        pagina.locator("#form-avaliacao").getByLabel("3 estrelas").check();botao("Salvar avaliação").click();
+        assertThat(pagina.locator("#modal")).not().isVisible();
+        abrir("livro/1");
+        assertThat(resumo.locator("strong")).hasText("3,0");
+        pagina.reload();botao("Editar nota").click();
+        assertThat(pagina.locator("#form-avaliacao").getByLabel("3 estrelas")).isChecked();
+        pagina.locator("#form-avaliacao").getByLabel("4 estrelas").check();botao("Salvar avaliação").click();
+        assertThat(resumo.locator("strong")).hasText("4,0");
+        assertThat(resumo).containsText("(1)");
+        sair();entrar("funcionario");abrir("livro/1");
+        assertThat(resumo).containsText("depois de devolver este livro");
+        assertThat(botao("Avaliar")).hasCount(0);
+        jdbc.update("insert into emprestimo(idusuario,idexemplar,idfuncionario,status_emprestimo,data_emprestimo,data_expiracao,data_devolucao) values (2,1,1,'DEVOLVIDO','2020-01-01','2020-01-08','2020-01-05')");
+        pagina.reload();
+        botao("Avaliar").click();pagina.locator("#form-avaliacao").getByLabel("5 estrelas").check();botao("Salvar avaliação").click();
+        assertThat(resumo.locator("strong")).hasText("4,5");
+        assertThat(resumo).containsText("(2)");
+        sair();abrir("livro/1");
+        assertThat(resumo.locator("strong")).hasText("4,5");
+        assertThat(resumo.locator("button")).hasCount(0);
+        Path pasta=Path.of(System.getProperty("playwright.output","target/playwright"),"avaliarLivro");Files.createDirectories(pasta);
+        pagina.screenshot(new Page.ScreenshotOptions().setPath(pasta.resolve("media.png")).setFullPage(true));
+        entrar("leitor");pagina.setViewportSize(320,844);abrir("livro/1");
+        botao("Editar nota").click();
+        assertThat(pagina.locator("#form-avaliacao").getByLabel("4 estrelas")).isChecked();
+        org.junit.jupiter.api.Assertions.assertTrue((Boolean)pagina.locator("#modal").evaluate("e => e.scrollWidth <= e.clientWidth"));
+        pagina.screenshot(new Page.ScreenshotOptions().setPath(pasta.resolve("nota-mobile.png")));
+        botao("Remover nota").click();
+        assertThat(resumo.locator("strong")).hasText("5,0");
+        assertThat(resumo).containsText("(1)");
+        assertThat(botao("Avaliar")).isVisible();
+    }
+
+    @Test @DisplayName("22 — Equipe escolhe o banner e ordena os livros do início")
+    void editarInicio() throws Exception {
+        for(int i=3;i<=13;i++) jdbc.update("insert into livro(idlivro,ideditora,idfuncionario,titulo,numero_de_paginas,data_lancamento,limite_reservas) values (?,1,1,?,120,'2020-01-01',3)",i,"Obra de teste "+i);
+        entrar("funcionario");abrir("inicio");
+        pagina.locator(".home-intro a[href='#/editar-inicio']").click();
+        var busca=pagina.locator("#busca-inicio");
+        assertThat(pagina.locator(".editor-option")).hasCount(6);
+        botao("Próxima").click();
+        assertThat(pagina.locator(".editor-pages span")).hasText("2 de 3");
+        busca.fill("Viagem");
+        botao("Usar Viagem de Teste no banner").click();
+        assertThat(pagina.locator(".editor-banner")).containsText("Viagem de Teste");
+        busca.fill("");
+        botao("Adicionar Jardim de Teste em Explore o acervo").click();
+        botao("Adicionar Obra de teste 10 em Explore o acervo").click();
+        botao("Subir Obra de teste 10").click();
+        var primeiro=pagina.locator(".editor-item strong").first();
+        assertThat(primeiro).hasText("Obra de teste 10");
+        Path imagens=Path.of(System.getProperty("playwright.output","target/playwright"),"editarInicio");
+        Files.createDirectories(imagens);
+        for(int largura:new int[]{1280,390,320}){
+            pagina.setViewportSize(largura,844);
+            org.junit.jupiter.api.Assertions.assertEquals(Boolean.TRUE,pagina.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+            pagina.screenshot(new Page.ScreenshotOptions().setPath(imagens.resolve("editor-"+largura+".png")).setFullPage(true));
+        }
+        botao("Salvar alterações").click();
+        assertThat(pagina.locator(".home-feature h2")).hasText("Viagem de Teste");
+        pagina.setViewportSize(1280,800);
+        sair();entrar("admin");
+        botao("Gestão").click();
+        pagina.locator("#gestao-opcoes a[href='#/editar-inicio']").click();
+        assertThat(primeiro).hasText("Obra de teste 10");
+        botao("Remover Obra de teste 10 da lista").click();
+        botao("Usar banner automático").click();
+        pagina.locator(".editor-actions a").click();
+        assertThat(pagina.locator(".home-feature h2")).hasText("Viagem de Teste");
+        assertThat(pagina.locator(".home-grid h3").first()).hasText("Obra de teste 10");
+        pagina.locator(".home-intro a[href='#/editar-inicio']").click();
+        botao("Adicionar Obra de teste 11 em Explore o acervo").click();
+        botao("Salvar alterações").click();
+        assertThat(pagina.locator(".home-grid h3").nth(2)).hasText("Obra de teste 11");
+        sair();entrar("leitor");abrir("inicio");
+        assertThat(pagina.locator(".home-grid .book-card")).hasCount(10);
+        assertThat(pagina.locator(".home-grid h3").first()).hasText("Obra de teste 10");
+        assertThat(pagina.locator(".home-grid h3").nth(1)).hasText("Jardim de Teste");
+        assertThat(pagina.locator(".home-grid h3").nth(2)).hasText("Obra de teste 11");
+        assertThat(pagina.locator(".home-feature h2")).hasText("Viagem de Teste");
+        assertThat(pagina.locator("a[href='#/editar-inicio']")).hasCount(0);
+        abrir("editar-inicio");assertThat(pagina.locator("#conteudo h1")).hasText("Catálogo");
+    }
+
+    @Test @DisplayName("21 — Visão geral separa os prazos e baixa o relatório Excel")
+    void relatorioPainel() throws Exception {
+        var hoje=java.time.LocalDate.now();
+        entrar("admin");abrir("painel");
+        assertThat(pagina.locator(".upcoming")).containsText("Nenhuma devolução prevista");
+        assertThat(pagina.locator(".late")).containsText("Nenhuma devolução em atraso");
+        assertThat(pagina.locator(".week-empty")).containsText("últimos 7 dias");
+        String inserir="insert into emprestimo(idusuario,idexemplar,idfuncionario,status_emprestimo,data_emprestimo,data_expiracao,data_devolucao) values (3,?,1,?,?,?,?)";
+        for(int i=0;i<7;i++){
+            var dia=hoje.minusDays(i);
+            for(int j=0;j<=i%4;j++)jdbc.update(inserir,1,"DEVOLVIDO",dia.minusDays(2).toString(),dia.plusDays(5).toString(),dia.toString());
+        }
+        jdbc.update(inserir,1,"ATIVO",hoje.minusDays(9).toString(),hoje.minusDays(2).toString(),null);
+        jdbc.update(inserir,2,"ATIVO",hoje.minusDays(7).toString(),hoje.toString(),null);
+        jdbc.update("update exemplar set status_exemplar='EMPRESTADO'");
+        jdbc.update("insert into reserva(idusuario,idexemplar,data_reserva,status_reserva) values (2,1,?,'ATIVA')",hoje.toString());
+        pagina.reload();
+        assertThat(pagina.locator(".stats strong")).hasText(new String[]{"2","0","2","1"});
+        assertThat(pagina.locator(".stats")).containsText("1 vence hoje");
+        assertThat(pagina.locator(".stats")).containsText("Maior atraso de 2 dias");
+        assertThat(pagina.locator(".late")).containsText("Viagem de Teste");
+        assertThat(pagina.locator(".late")).containsText("2 dias de atraso");
+        assertThat(pagina.locator(".upcoming")).containsText("Jardim de Teste");
+        assertThat(pagina.locator(".upcoming")).containsText("Hoje");
+        assertThat(pagina.locator(".counter strong")).hasText(new String[]{"0","1","0","3"});
+        assertThat(pagina.locator(".week-chart li")).hasCount(7);
+        Path pasta=Path.of(System.getProperty("playwright.output","target/playwright"),"relatorioPainel");
+        Files.createDirectories(pasta);
+        pagina.screenshot(new Page.ScreenshotOptions().setPath(pasta.resolve("desktop.png")).setFullPage(true));
+        var download=pagina.waitForDownload(()->botao("Baixar Excel").click());
+        org.junit.jupiter.api.Assertions.assertEquals("LibTeca-"+hoje+".xlsx",download.suggestedFilename());
+        download.saveAs(pasta.resolve("relatorio.xlsx"));
+        try(var excel=new org.apache.poi.xssf.usermodel.XSSFWorkbook(Files.newInputStream(pasta.resolve("relatorio.xlsx")))){
+            org.junit.jupiter.api.Assertions.assertEquals(4,excel.getNumberOfSheets());
+            org.junit.jupiter.api.Assertions.assertEquals(2,excel.getSheet("Acervo").getLastRowNum()-1);
+            org.junit.jupiter.api.Assertions.assertEquals(1,excel.getSheet("Reservas").getLastRowNum()-1);
+            org.junit.jupiter.api.Assertions.assertEquals(18,excel.getSheet("Empréstimos").getLastRowNum()-1);
+        }
+        for(int largura:new int[]{390,320}){
+            pagina.setViewportSize(largura,820);
+            assertThat(botao("Baixar Excel")).isVisible();
+            org.junit.jupiter.api.Assertions.assertEquals(false,pagina.evaluate("document.documentElement.scrollWidth > innerWidth"));
+        }
+        botao("Novo empréstimo").click();
+        assertThat(pagina.locator("#form-cadastro")).isVisible();
+        botao("Fechar").click();
+    }
 }
