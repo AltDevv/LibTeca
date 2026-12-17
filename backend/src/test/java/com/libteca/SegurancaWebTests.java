@@ -19,7 +19,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
+@SpringBootTest(properties="libteca.email.ativo=false")
 @ActiveProfiles("sqlite-test")
 class SegurancaWebTests {
     @DynamicPropertySource
@@ -27,6 +27,7 @@ class SegurancaWebTests {
         Path arquivo=Files.createTempFile("libteca-web-", ".db");arquivo.toFile().deleteOnExit();
         registry.add("spring.datasource.url",()->"jdbc:sqlite:"+arquivo.toAbsolutePath());
         Path pasta=Files.createTempDirectory("libteca-arquivos-teste-");
+        registry.add("LIBTECA_EMAIL_CONFIG",()->pasta.resolve("email.properties").toString());
         registry.add("libteca.arquivos.diretorio",()->pasta.toString());
         registry.add("libteca.instalacao.diretorio",()->pasta.toString());
     }
@@ -52,6 +53,34 @@ class SegurancaWebTests {
     }
     Usuario usuario(Role role){
         Usuario u=new Usuario();u.setNome("Teste");u.setEmail(UUID.randomUUID()+"@teste.local");u.setSenha(encoder.encode("SenhaTeste!123"));u.setRole(role);return usuarios.save(u);
+    }
+
+    @Test void configuraSmtpSomenteComSenhaDoAdministrador() throws Exception {
+        String corpo="""
+                {"senhaAtual":"SenhaTeste!123","ativo":true,"host":"smtp.example.test","porta":587,
+                "usuario":"teste","senhaSmtp":"teste-local","remetente":"biblioteca@example.test"}
+                """;
+        mvc.perform(put("/api/email").with(user(leitor.getEmail())).with(csrf()).contentType("application/json")
+                .content(corpo)).andExpect(status().isForbidden());
+        mvc.perform(put("/api/email").with(user(admin.getEmail())).with(csrf()).contentType("application/json")
+                .content(corpo.replace("SenhaTeste!123","incorreta"))).andExpect(status().isForbidden());
+        mvc.perform(put("/api/email").with(user(admin.getEmail())).with(csrf()).contentType("application/json")
+                .content(corpo)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/email").with(user(admin.getEmail()))).andExpect(content().string("true"));
+        mvc.perform(put("/api/email").with(user(admin.getEmail())).with(csrf()).contentType("application/json")
+                .content(corpo.replace("true","false"))).andExpect(status().isNoContent());
+        mvc.perform(get("/api/email").with(user(admin.getEmail()))).andExpect(content().string("false"));
+    }
+
+    @Test void testeDeEmailExigeAdministradorCsrfEConfiguracao() throws Exception {
+        var rota="/api/email/teste";
+        var atendente=usuario(Role.FUNCIONARIO);
+        var f=new Funcionario();f.setUsuario(atendente);f.setAtivo(true);f.setDataAdmissao(LocalDate.now());funcionarios.save(f);
+        mvc.perform(post(rota).with(csrf())).andExpect(status().isUnauthorized());
+        mvc.perform(post(rota).with(user(leitor.getEmail())).with(csrf())).andExpect(status().isForbidden());
+        mvc.perform(post(rota).with(user(atendente.getEmail())).with(csrf())).andExpect(status().isForbidden());
+        mvc.perform(post(rota).with(user(admin.getEmail()))).andExpect(status().isForbidden());
+        mvc.perform(post(rota).with(user(admin.getEmail())).with(csrf())).andExpect(status().isServiceUnavailable());
     }
 
     @Test void cadastroExigeTelefoneParaLeitorEquipeEAdministradorESalvaSemOrfaos() throws Exception {

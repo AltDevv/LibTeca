@@ -74,11 +74,21 @@ class InstalacaoTests {
     }
     @Test void somenteAdministradorAlteraIdentidadeELeitoresRecebemNome() throws Exception {
         biblioteca.instalar(pedido(codigo));
-        String dados="{\"nome\":\"Biblioteca da Escola\",\"site\":\"https://escola.example\"}";
+        assertTrue(biblioteca.informacoes().sobreNos().contains("LibTeca"));
+        String dados="{\"nome\":\"Biblioteca da Escola\",\"site\":\"https://escola.example\",\"sobreNos\":\"Nossa biblioteca de histórias.\\nAberta à comunidade.\"}";
         mvc.perform(put("/api/biblioteca").with(csrf()).contentType("application/json").content(dados)).andExpect(status().isUnauthorized());
         mvc.perform(put("/api/biblioteca").with(user("visitante@teste.local")).with(csrf()).contentType("application/json").content(dados)).andExpect(status().isForbidden());
         mvc.perform(put("/api/biblioteca").with(user("admin@teste.local")).with(csrf()).contentType("application/json").content(dados)).andExpect(status().isOk());
         mvc.perform(get("/api/biblioteca")).andExpect(status().isOk()).andExpect(jsonPath("$.nome").value("Biblioteca da Escola")).andExpect(jsonPath("$.configurada").value(true));
+        String texto="Nossa biblioteca de histórias.\nAberta à comunidade.";
+        assertEquals(texto,new BibliotecaRepository(pasta.toString()).findById(1L).orElseThrow().getSobreNos());
+        mvc.perform(get("/api/biblioteca")).andExpect(jsonPath("$.sobreNos").value(texto));
+        biblioteca.atualizar(new BibliotecaRequest("Outro nome",null));
+        assertEquals(texto,biblioteca.informacoes().sobreNos());
+        var grande=new BibliotecaRequest("Outro nome",null,"a".repeat(4001));
+        mvc.perform(put("/api/biblioteca").with(user("admin@teste.local")).with(csrf()).contentType("application/json").content(new tools.jackson.databind.ObjectMapper().writeValueAsString(grande))).andExpect(status().isBadRequest());
+        biblioteca.atualizar(new BibliotecaRequest("Outro nome",null," "));
+        assertEquals(com.libteca.entity.Biblioteca.SOBRE_PADRAO,new BibliotecaRepository(pasta.toString()).findById(1L).orElseThrow().getSobreNos());
         mvc.perform(put("/api/biblioteca").with(user("admin@teste.local")).with(csrf()).contentType("application/json").content("{\"nome\":\"Teste\",\"site\":\"javascript:alert(1)\"}")).andExpect(status().isBadRequest());
     }
     @Test void administradorExistenteNaoPodeSerSubstituidoPelaInstalacao() throws Exception {
