@@ -19,7 +19,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 @Tag("playwright")
 @Execution(ExecutionMode.SAME_THREAD)
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties={"server.address=127.0.0.1","spring.jpa.show-sql=false"})
+        properties={"server.address=127.0.0.1","spring.jpa.show-sql=false","libteca.email.ativo=false"})
 @ActiveProfiles({"sqlite-test","web"})
 class FrontendPlaywrightTests {
     static final Path PASTA=temporario();
@@ -28,6 +28,7 @@ class FrontendPlaywrightTests {
         // Não aceita URL externa: toda execução usa seu próprio SQLite temporário.
         r.add("spring.datasource.url",()->"jdbc:sqlite:"+PASTA.resolve("teste.db"));
         r.add("libteca.arquivos.diretorio",()->PASTA.resolve("arquivos").toString());
+        r.add("LIBTECA_EMAIL_CONFIG",()->PASTA.resolve("email.properties").toString());
         r.add("libteca.instalacao.diretorio",()->PASTA.toString());
     }
     @Value("${local.server.port}") int porta;
@@ -36,13 +37,15 @@ class FrontendPlaywrightTests {
     @Autowired PasswordEncoder encoder;
     static Playwright playwright;
     static Browser browser;
+    static final boolean VISUAL=Boolean.getBoolean("playwright.headed");
+    static final double PAUSA_FINAL=Double.parseDouble(System.getProperty("playwright.pausa",VISUAL?"2000":"0"));
     BrowserContext contexto;
     Page pagina;
     @BeforeAll static void navegador(){
         playwright=Playwright.create();
         browser=playwright.chromium().launch(new BrowserType.LaunchOptions()
-                .setHeadless(!Boolean.getBoolean("playwright.headed"))
-                .setSlowMo(Double.parseDouble(System.getProperty("playwright.slowmo","0"))));
+                .setHeadless(!VISUAL)
+                .setSlowMo(Double.parseDouble(System.getProperty("playwright.slowmo",VISUAL?"1000":"0"))));
     }
     @AfterAll static void encerrar(){if(browser!=null)browser.close();if(playwright!=null)playwright.close();}
     @BeforeEach void preparar(){
@@ -67,7 +70,11 @@ class FrontendPlaywrightTests {
     @AfterEach void evidencia(TestInfo teste)throws Exception{
         if(contexto==null)return;
         Path destino=Path.of(System.getProperty("playwright.output","target/playwright"),teste.getTestMethod().orElseThrow().getName());Files.createDirectories(destino);
-        try{if(pagina!=null&&!pagina.isClosed())pagina.screenshot(new Page.ScreenshotOptions().setPath(destino.resolve("tela.png")).setFullPage(true));}
+        try{if(pagina!=null&&!pagina.isClosed()){
+            // Pausa apenas para apresentar a tela final; não substitui as verificações dos testes.
+            if(VISUAL&&PAUSA_FINAL>0)pagina.waitForTimeout(PAUSA_FINAL);
+            pagina.screenshot(new Page.ScreenshotOptions().setPath(destino.resolve("tela.png")).setFullPage(true));
+        }}
         finally{try{contexto.tracing().stop(new Tracing.StopOptions().setPath(destino.resolve("trace.zip")));}finally{contexto.close();}}
     }
     void abrir(String rota){pagina.navigate("http://127.0.0.1:"+porta+"/#/"+rota);}
@@ -92,21 +99,67 @@ class FrontendPlaywrightTests {
     }
     @Test @DisplayName("03 — Login e encerramento da sessão")
     void sairDaConta(){entrar("leitor");botao("Sair").click();assertThat(pagina.locator(".conta-link")).hasCount(0);assertThat(pagina.locator(".conta a[href='#/login']")).isVisible();}
-    @Test @DisplayName("04 — Busca por título e limpeza de filtros")
-    void buscarLivro(){
-        abrir("catalogo");assertThat(pagina.locator(".book-card")).hasCount(2);pagina.getByLabel("Buscar por título").fill("Viagem");botao("Buscar").click();
-        assertThat(pagina.locator(".book-card")).hasCount(1);assertThat(pagina.locator(".book-card h3")).hasText("Viagem de Teste");botao("Limpar filtros").click();assertThat(pagina.locator(".book-card")).hasCount(2);
+    @Test @DisplayName("04 — Busca, ordenação e filtros combinados no catálogo")
+    void buscarLivro()throws Exception {
+        jdbc.update("update livro set data_lancamento='2024-01-01' where idlivro=2");
+        for(int exemplar:new int[]{1,1,2})jdbc.update("insert into emprestimo(idusuario,idexemplar,idfuncionario,status_emprestimo,data_emprestimo,data_expiracao,data_devolucao) values (3,?,1,'DEVOLVIDO','2020-01-01','2020-01-08','2020-01-05')",exemplar);
+        abrir("catalogo");assertThat(pagina.locator(".book-card")).hasCount(2);
+        assertThat(pagina.locator("#explorar-opcoes a[href='#/novidades'],#explorar-opcoes a[href='#/mais-lidos']")).hasCount(0);
+        pagina.getByLabel("Ordenar por").selectOption("mais-lidos");
+        assertThat(pagina.locator(".book-card h3").first()).hasText("Viagem de Teste");
+        pagina.getByLabel("Ordenar por").selectOption("novidades");
+        assertThat(pagina.locator(".book-card h3").first()).hasText("Jardim de Teste");
+        pagina.getByLabel("Buscar no acervo").fill("Viagem");botao("Buscar").click();
+        assertThat(pagina.locator(".book-card")).hasCount(1);assertThat(pagina.locator(".book-card h3")).hasText("Viagem de Teste");
+        assertThat(pagina.getByLabel("Ordenar por")).hasValue("novidades");
+        botao("Limpar filtros").click();assertThat(pagina.locator(".book-card")).hasCount(2);
+        assertThat(pagina.getByLabel("Ordenar por")).hasValue("");
+        jdbc.update("update exemplar set status_exemplar='EMPRESTADO' where idexemplar=1");
+        pagina.getByLabel("Ordenar por").selectOption("mais-lidos");
+        pagina.getByLabel("Apenas disponíveis").check();
+        assertThat(pagina.locator(".book-card")).hasCount(1);assertThat(pagina.locator(".book-card h3")).hasText("Jardim de Teste");
+        botao("Limpar filtros").click();assertThat(pagina.locator(".book-card")).hasCount(2);
+        assertThat(pagina.getByLabel("Apenas disponíveis")).not().isChecked();
+        abrir("inicio");pagina.locator(".ranking-heading a").click();
+        assertThat(pagina.locator("#conteudo h1")).hasText("Catálogo");
+        assertThat(pagina.locator(".page-context, .library-label, #local-atual")).hasCount(0);
+        org.junit.jupiter.api.Assertions.assertTrue(pagina.locator("#conteudo h1").boundingBox().y >= pagina.locator(".site-header").boundingBox().height);
+        assertThat(pagina.getByLabel("Ordenar por")).hasValue("mais-lidos");
+        assertThat(pagina.locator(".book-card h3").first()).hasText("Viagem de Teste");
+        Path destino=Path.of(System.getProperty("playwright.output","target/playwright"),"buscarLivro");Files.createDirectories(destino);
+        pagina.screenshot(new Page.ScreenshotOptions().setPath(destino.resolve("desktop.png")).setFullPage(true));
+        for(int largura:new int[]{390,320}){
+            pagina.setViewportSize(largura,844);
+            assertThat(pagina.getByLabel("Ordenar por")).isVisible();
+            org.junit.jupiter.api.Assertions.assertEquals(Boolean.TRUE,pagina.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+        }
+        pagina.reload();
+        assertThat(pagina.locator("#filtros-catalogo summary")).isVisible();
+        assertThat(pagina.getByLabel("Ordenar por")).not().isVisible();
+        pagina.locator("#filtros-catalogo summary").click();
+        pagina.getByLabel("Ordenar por").selectOption("novidades");
+        assertThat(pagina.locator(".book-card h3").first()).hasText("Jardim de Teste");
+        pagina.screenshot(new Page.ScreenshotOptions().setPath(destino.resolve("mobile.png")).setFullPage(true));
+        pagina.locator("#filtros-catalogo summary").click();
+        assertThat(pagina.getByLabel("Ordenar por")).not().isVisible();
     }
     @Test @DisplayName("05 — Busca sem resultados mostra estado vazio")
-    void buscaSemResultado(){abrir("catalogo");pagina.getByLabel("Buscar por título").fill("InexistenteXYZ");botao("Buscar").click();assertThat(pagina.locator("#livros-grid")).containsText("Nenhum livro encontrado");assertThat(pagina.locator(".book-card")).hasCount(0);}
+    void buscaSemResultado(){abrir("catalogo");pagina.getByLabel("Buscar no acervo").fill("InexistenteXYZ");botao("Buscar").click();assertThat(pagina.locator("#livros-grid")).containsText("Nenhum livro encontrado");assertThat(pagina.locator(".book-card")).hasCount(0);}
     @Test @DisplayName("06 — Navegação em tela de celular")
     void menuMobile(){
         pagina.setViewportSize(390,844);entrar("leitor");pagina.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName("Abrir navegação")).click();
-        pagina.locator("#sidebar a[href='#/emprestimos']").click();assertThat(pagina.locator("#conteudo h1")).hasText("Meus Empréstimos");
+        assertThat(pagina.locator(".menu-toggle")).hasAttribute("aria-expanded","true");
+        pagina.keyboard().press("Escape");
+        assertThat(pagina.locator(".menu-toggle")).hasAttribute("aria-expanded","false");
+        assertThat(pagina.locator("#menu-principal")).not().isVisible();
+        pagina.locator(".menu-toggle").click();
+        pagina.locator("#menu-principal a[href='#/emprestimos']").click();assertThat(pagina.locator("#conteudo h1")).hasText("Meus Empréstimos");
+        assertThat(pagina.locator(".menu-toggle")).hasAttribute("aria-expanded","false");
+        org.junit.jupiter.api.Assertions.assertEquals(false,pagina.evaluate("document.querySelector('.workspace').inert"));
         org.junit.jupiter.api.Assertions.assertEquals(false,pagina.evaluate("document.documentElement.scrollWidth > innerWidth"));
     }
     @Test @DisplayName("07 — Leitor não vê gestão e não abre equipe")
-    void permissaoDoLeitor(){entrar("leitor");assertThat(pagina.locator("#sidebar a[href='#/equipe']")).hasCount(0);abrir("equipe");assertThat(pagina.locator("#conteudo h1")).hasText("Catálogo");assertThat(pagina.locator("[data-acao=aprovar-funcionario]")).hasCount(0);}
+    void permissaoDoLeitor(){entrar("leitor");assertThat(pagina.locator("#menu-principal a[href='#/equipe']")).hasCount(0);abrir("equipe");assertThat(pagina.locator("#conteudo h1")).hasText("Catálogo");assertThat(pagina.locator("[data-acao=aprovar-funcionario]")).hasCount(0);}
     @Test @DisplayName("08 — Administrador cadastra categoria pelo navegador")
     void cadastrarCategoria(){
         entrar("admin");abrir("cadastros/categorias");botao("Cadastrar categoria").click();pagina.locator("#form-cadastro [name=nome]").fill("Ciência de Teste");botao("Salvar cadastro").click();
@@ -114,7 +167,7 @@ class FrontendPlaywrightTests {
     }
     @Test @DisplayName("09 — Empréstimo físico aguarda entrega e permite cancelamento")
     void emprestimoFisico(){
-        entrar("leitor");abrir("livro/1");assertThat(pagina.locator("[data-acao=reservar]")).hasCount(0);pagina.locator("[data-acao=emprestar-fisico]").click();assertThat(pagina.locator("[name=prazo] option")).hasCount(4);pagina.locator("[name=prazo]").selectOption("DOIS_MESES");confirmar();
+        entrar("leitor");abrir("livro/1");assertThat(pagina.locator("#exemplares-livro")).hasCount(0);botao("Retirar livro").click();assertThat(pagina.locator("#modal [data-acao=reservar]")).hasCount(0);pagina.locator("#modal [data-acao=emprestar-fisico]").click();assertThat(pagina.locator("[name=prazo] option")).hasCount(4);pagina.locator("[name=prazo]").selectOption("DOIS_MESES");confirmar();
         abrir("emprestimos");assertThat(pagina.locator(".loan-row")).containsText("Aguardando entrega pelo funcionário");assertThat(pagina.locator("[data-acao=entregar-gestao]")).hasCount(0);
         assertThat(pagina.locator(".loan-row")).containsText("2 meses");botao("Cancelar solicitação").click();confirmar();assertThat(pagina.locator(".loan-row")).containsText("Cancelado");
     }
@@ -128,7 +181,7 @@ class FrontendPlaywrightTests {
         String[] valores={"UMA_SEMANA","UM_MES","DOIS_MESES"};
         String[] nomes={"1 semana","1 mês","2 meses"};
         for(int i=0;i<valores.length;i++) {
-            abrir("livro/1");pagina.locator("[data-acao=emprestar-digital]").click();
+            abrir("livro/1");botao("Retirar livro").click();pagina.locator("#modal [data-acao=emprestar-digital]").click();
             assertThat(pagina.locator("[name=prazo] option")).hasText(new String[]{"Selecione o prazo…","1 semana","1 mês","2 meses"});
             pagina.locator("#confirmar-acao").click();
             assertThat(pagina.locator("#modal")).isVisible();
@@ -142,11 +195,21 @@ class FrontendPlaywrightTests {
             org.junit.jupiter.api.Assertions.assertEquals(esperado.toString(),jdbc.queryForObject("select data_expiracao from emprestimo where status_emprestimo='ATIVO'",String.class));
             ativo.getByRole(AriaRole.BUTTON,new Locator.GetByRoleOptions().setName("Devolver").setExact(true)).click();confirmar();
             assertThat(pagina.locator("[data-acao=devolver]")).hasCount(0);
+            assertThat(botao("Avaliar livro")).hasCount(i+1);
+            if(i==0){
+                botao("Avaliar livro").click();
+                pagina.locator("#form-avaliacao").getByLabel("5 estrelas").check();
+                botao("Salvar avaliação").click();
+                assertThat(pagina.locator("#modal")).not().isVisible();
+                botao("Avaliar livro").click();
+                assertThat(pagina.locator("#form-avaliacao").getByLabel("5 estrelas")).isChecked();
+                botao("Fechar").click();
+            }
         }
     }
     @Test @DisplayName("10 — Somente administrador cadastra funcionários")
     void equipeSomenteAdministrador(){
-        entrar("funcionario");assertThat(pagina.locator("#sidebar a[href='#/equipe']")).hasCount(0);
+        entrar("funcionario");assertThat(pagina.locator("#menu-principal a[href='#/equipe']")).hasCount(0);
         abrir("equipe");assertThat(pagina.locator("#conteudo h1")).hasText("Catálogo");
         abrir("usuarios");
         assertThat(pagina.locator("tr").filter(new Locator.FilterOptions().setHasText("funcionario@teste.local")).locator("[data-acao=excluir]")).hasCount(0);
@@ -154,4 +217,5 @@ class FrontendPlaywrightTests {
         pagina.locator("#form-cadastro [name=usuarioId]").selectOption("3");botao("Salvar cadastro").click();
         assertThat(pagina.locator("#modal")).not().isVisible();assertThat(pagina.locator("tbody")).containsText("leitor@teste.local");
     }
+
 }
