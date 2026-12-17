@@ -66,7 +66,7 @@ public class AdministracaoService {
         });
         // Ordem respeita todas as FKs. Não apaga o esquema nem reinicia IDs, evitando reutilização de sessões antigas.
         try {
-            for(String tabela:List.of("reserva","emprestimo","telefone","livro_autor","livro_categoria","exemplar","livro","funcionario","usuario","autor","categoria","editora"))
+            for(String tabela:List.of("atividade","reserva","emprestimo","telefone","livro_autor","livro_categoria","exemplar","livro","funcionario","usuario","autor","categoria","editora"))
                 jdbc.update("DELETE FROM "+tabela);
             bibliotecas.save(new com.libteca.entity.Biblioteca());
         } catch(org.springframework.dao.DataAccessException erro) {
