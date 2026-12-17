@@ -24,8 +24,10 @@ public class UsuarioService {
     private final UsuarioRepository usuarioRepository;
     private final AcessoService acesso;
     private final TelefoneService telefones;
+    private final ContaEmailService contas;
 
-    public UsuarioService(PasswordEncoder passwordEncoder, UsuarioRepository usuarioRepository, UsuarioMapper usuarioMapper, AcessoService acesso, TelefoneService telefones) {
+    public UsuarioService(PasswordEncoder passwordEncoder, UsuarioRepository usuarioRepository, UsuarioMapper usuarioMapper, AcessoService acesso, TelefoneService telefones, ContaEmailService contas) {
+        this.contas=contas;
         this.passwordEncoder = passwordEncoder;
         this.usuarioRepository = usuarioRepository;
         this.usuarioMapper = usuarioMapper;
@@ -37,6 +39,7 @@ public class UsuarioService {
     public UsuarioResponse cadastrarUsuario(com.libteca.dto.usuario.CadastroUsuarioRequest request) {
         var salvo=adicionarUsuario(new UsuarioRequest(request.nome(),request.email(),request.senha()));
         telefones.adicionarTelefone(new com.libteca.dto.telefone.TelefoneRequest(salvo.id(),request.telefone()));
+        contas.confirmarCadastro(salvo.id());
         return salvo;
     }
 
@@ -100,6 +103,7 @@ public class UsuarioService {
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Somente o administrador pode excluir funcionários");
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public UsuarioResponse atualizarUsuario(
             Long id,
             UsuarioRequest request) {
@@ -119,6 +123,12 @@ public class UsuarioService {
             );
         }
 
+        if(!usuario.getEmail().equals(request.email())) {
+            if(usuario.getRole()!=Role.USER && !acesso.administrador(org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication()))
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN,
+                        "Somente o administrador pode trocar o endereço da equipe.");
+            contas.invalidar(id,true);
+        }
         usuario.setNome(request.nome());
         usuario.setEmail(request.email());
 
@@ -127,6 +137,7 @@ public class UsuarioService {
         return usuarioMapper.toResponse(atualizado);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public void alterarSenha(
             Long id,
             SenhaRequest request) {
@@ -146,6 +157,7 @@ public class UsuarioService {
             );
         }
 
+        contas.invalidar(id,false);
         usuario.setSenha(
                 passwordEncoder.encode(request.novaSenha())
         );
