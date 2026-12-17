@@ -4,17 +4,17 @@
 
 CREATE TABLE IF NOT EXISTS "autor" (
     "idautor" INTEGER PRIMARY KEY AUTOINCREMENT,
-    "nome_autor" VARCHAR(45) NOT NULL
+    "nome_autor" VARCHAR(150) NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS "categoria" (
     "idcategoria" INTEGER PRIMARY KEY AUTOINCREMENT,
-    "tipo_categoria" VARCHAR(45) NOT NULL
+    "tipo_categoria" VARCHAR(80) NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS "editora" (
     "ideditora" INTEGER PRIMARY KEY AUTOINCREMENT,
-    "nome_editora" VARCHAR(45) NOT NULL
+    "nome_editora" VARCHAR(150) NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS "emprestimo" (
@@ -41,8 +41,8 @@ CREATE INDEX IF NOT EXISTS "fk_Emprestimo_Funcionario1_idx" ON "emprestimo" ("id
 CREATE TABLE IF NOT EXISTS "exemplar" (
     "idexemplar" INTEGER PRIMARY KEY AUTOINCREMENT,
     "idlivro" BIGINT NOT NULL,
-    "status_exemplar" VARCHAR(45) NOT NULL,
-    "tipo_exemplar" VARCHAR(45) NOT NULL,
+    "status_exemplar" VARCHAR(20) NOT NULL,
+    "tipo_exemplar" VARCHAR(10) NOT NULL,
     "data_aquisicao" DATE NOT NULL,
     "caminho_arquivo" VARCHAR(255),
     "codigo_patrimonio" VARCHAR(60),
@@ -75,6 +75,10 @@ CREATE TABLE IF NOT EXISTS "livro" (
     "ideditora" BIGINT NOT NULL,
     "idfuncionario" BIGINT NOT NULL,
     "capa" VARCHAR(255),
+    isbn VARCHAR(20),
+    sinopse VARCHAR(4000),
+    data_cadastro DATE,
+    destaque INTEGER NOT NULL DEFAULT 0,
     "titulo" VARCHAR(150) NOT NULL,
     "numero_de_paginas" INT NOT NULL,
     "data_lancamento" DATE NOT NULL,
@@ -139,3 +143,20 @@ CREATE TABLE IF NOT EXISTS "funcionario" (
 );
 
 CREATE INDEX IF NOT EXISTS "fk_Funcionario_Usuario1_idx" ON "funcionario" ("idusuario");
+
+CREATE TABLE IF NOT EXISTS favorito (
+    idusuario BIGINT NOT NULL,
+    idlivro BIGINT NOT NULL,
+    PRIMARY KEY (idusuario,idlivro),
+    FOREIGN KEY (idusuario) REFERENCES usuario(idusuario) ON DELETE CASCADE,
+    FOREIGN KEY (idlivro) REFERENCES livro(idlivro) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS avaliacao (
+    idlivro BIGINT NOT NULL,
+    idusuario BIGINT NOT NULL,
+    nota INTEGER NOT NULL CHECK (nota BETWEEN 1 AND 5),
+    PRIMARY KEY (idlivro,idusuario),
+    FOREIGN KEY (idlivro) REFERENCES livro(idlivro) ON DELETE CASCADE,
+    FOREIGN KEY (idusuario) REFERENCES usuario(idusuario) ON DELETE CASCADE
+);

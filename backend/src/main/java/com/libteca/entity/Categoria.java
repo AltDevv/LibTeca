@@ -17,8 +17,8 @@ public class Categoria {
     private Long id;
 
     @NotBlank(message = "O nome é obrigatório")
-    @Size(max = 45)
-    @Column(name = "tipo_categoria", nullable = false, length = 45)
+    @Size(max = 80)
+    @Column(name = "tipo_categoria", nullable = false, length = 80)
     private String nome;
 
 }

@@ -17,8 +17,8 @@ public class Editora {
     private Long id;
 
     @NotBlank(message = "O nome é obrigatório")
-    @Size(max = 45)
-    @Column(name = "nome_editora", nullable = false, length = 45)
+    @Size(max = 150)
+    @Column(name = "nome_editora", nullable = false, length = 150)
     private String nome;
 
 }

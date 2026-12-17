@@ -29,13 +29,13 @@ public class Exemplar {
     @NotNull
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
-    @Column(name = "status_exemplar", nullable = false, length = 45)
+    @Column(name = "status_exemplar", nullable = false, length = 20)
     private StatusExemplar status = StatusExemplar.DISPONIVEL;
 
     @NotNull
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
-    @Column(name = "tipo_exemplar", nullable = false, length = 45)
+    @Column(name = "tipo_exemplar", nullable = false, length = 10)
     private TypeLivro tipo;
 
     @NotNull

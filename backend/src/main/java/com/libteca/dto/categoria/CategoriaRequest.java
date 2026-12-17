@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotBlank;
 public record CategoriaRequest(
 
         @NotBlank(message = "O nome da categoria é obrigatório")
-        @Size(max = 45)
+        @Size(max = 80)
         String nome
 
 ) {}

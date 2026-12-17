@@ -4,19 +4,19 @@
 
 CREATE TABLE `autor` (
     `idautor` BIGINT NOT NULL AUTO_INCREMENT,
-    `nome_autor` VARCHAR(45) NOT NULL,
+    `nome_autor` VARCHAR(150) NOT NULL,
     PRIMARY KEY (`idautor`)
 );
 
 CREATE TABLE `categoria` (
     `idcategoria` BIGINT NOT NULL AUTO_INCREMENT,
-    `tipo_categoria` VARCHAR(45) NOT NULL,
+    `tipo_categoria` VARCHAR(80) NOT NULL,
     PRIMARY KEY (`idcategoria`)
 );
 
 CREATE TABLE `editora` (
     `ideditora` BIGINT NOT NULL AUTO_INCREMENT,
-    `nome_editora` VARCHAR(45) NOT NULL,
+    `nome_editora` VARCHAR(150) NOT NULL,
     PRIMARY KEY (`ideditora`)
 );
 
@@ -38,8 +38,8 @@ CREATE TABLE `emprestimo` (
 CREATE TABLE `exemplar` (
     `idexemplar` BIGINT NOT NULL AUTO_INCREMENT,
     `idlivro` BIGINT NOT NULL,
-    `status_exemplar` VARCHAR(45) NOT NULL,
-    `tipo_exemplar` VARCHAR(45) NOT NULL,
+    `status_exemplar` VARCHAR(20) NOT NULL,
+    `tipo_exemplar` VARCHAR(10) NOT NULL,
     `data_aquisicao` DATE NOT NULL,
     `caminho_arquivo` VARCHAR(255) NULL,
     `codigo_patrimonio` VARCHAR(60) NULL,
@@ -66,6 +66,10 @@ CREATE TABLE `livro` (
     `ideditora` BIGINT NOT NULL,
     `idfuncionario` BIGINT NOT NULL,
     `capa` VARCHAR(255) NULL,
+    isbn VARCHAR(20),
+    sinopse VARCHAR(4000),
+    data_cadastro DATE,
+    destaque INTEGER NOT NULL DEFAULT 0,
     `titulo` VARCHAR(150) NOT NULL,
     `numero_de_paginas` INT NOT NULL,
     `data_lancamento` DATE NOT NULL,
@@ -148,3 +152,20 @@ ALTER TABLE `livro_autor` ADD CONSTRAINT `fk_livro_autor_Livro1` FOREIGN KEY (`i
 ALTER TABLE `livro_autor` ADD CONSTRAINT `fk_livro_autor_Autor1` FOREIGN KEY (`idautor`) REFERENCES `autor` (`idautor`) ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 ALTER TABLE `funcionario` ADD CONSTRAINT `fk_Funcionario_Usuario1` FOREIGN KEY (`idusuario`) REFERENCES `usuario` (`idusuario`) ON DELETE NO ACTION ON UPDATE NO ACTION;
+
+CREATE TABLE IF NOT EXISTS favorito (
+    idusuario BIGINT NOT NULL,
+    idlivro BIGINT NOT NULL,
+    PRIMARY KEY (idusuario,idlivro),
+    FOREIGN KEY (idusuario) REFERENCES usuario(idusuario) ON DELETE CASCADE,
+    FOREIGN KEY (idlivro) REFERENCES livro(idlivro) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS avaliacao (
+    idlivro BIGINT NOT NULL,
+    idusuario BIGINT NOT NULL,
+    nota INTEGER NOT NULL CHECK (nota BETWEEN 1 AND 5),
+    PRIMARY KEY (idlivro,idusuario),
+    FOREIGN KEY (idlivro) REFERENCES livro(idlivro) ON DELETE CASCADE,
+    FOREIGN KEY (idusuario) REFERENCES usuario(idusuario) ON DELETE CASCADE
+);
