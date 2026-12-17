@@ -5,6 +5,8 @@
 *.ipr
 
 # Local environment / secrets
+/api/email.properties
+/api/.smtp-*.tmp
 .env
 *.env
 .env.*
@@ -42,6 +44,12 @@ instalacao.codigo
 banco.properties
 banco-*.tmp
 /tmp/
+
+# Entregas locais, capturas de tela e documentos com dados pessoais
+/output/
+/outputs/
+/doc/projeto/*.docx
+/doc/testes/LEIA-ME-correcao-testes.txt
 
 # Mantém a pasta de logs no projeto, sem publicar os registros.
 !/backend/logs/
