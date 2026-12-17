@@ -199,6 +199,22 @@ class SegurancaWebTests {
         mvc.perform(get("/v3/api-docs").with(user(admin.getEmail()))).andExpect(status().isOk()).andExpect(jsonPath("$.info.title").value("LibTeca API"));
         mvc.perform(options("/api/livros").header("Origin","https://nao-autorizado.test").header("Access-Control-Request-Method","GET")).andExpect(status().isForbidden());
     }
+    @Test void limiteDeLoginValeEntreSessoesSemBloquearOutrasContas() throws Exception {
+        String email = leitor.getEmail();
+        for (int i = 1; i <= 4; i++) {
+            mvc.perform(post("/api/auth/entrar").with(csrf()).param("email", email).param("senha","incorreta"))
+                    .andExpect(status().isUnauthorized());
+        }
+        mvc.perform(post("/api/auth/entrar").with(csrf()).param("email", "  "+email.toUpperCase(java.util.Locale.ROOT)+"  ")
+                        .param("senha","incorreta"))
+                .andExpect(status().isTooManyRequests()).andExpect(header().string("Retry-After","900"))
+                .andExpect(jsonPath("$.mensagem").value("Muitas tentativas de login. Tente novamente em 15 min."));
+        mvc.perform(post("/api/auth/entrar").with(csrf()).param("email", email).param("senha","SenhaTeste!123"))
+                .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"));
+        mvc.perform(post("/api/auth/entrar").with(csrf()).param("email", outro.getEmail()).param("senha","SenhaTeste!123"))
+                .andExpect(status().isNoContent());
+    }
+
     @Test void loginRealComBcryptECsrf() throws Exception {
         mvc.perform(post("/api/auth/entrar").param("email",leitor.getEmail()).param("senha","SenhaTeste!123")).andExpect(status().isForbidden());
         var login=mvc.perform(post("/api/auth/entrar").with(csrf()).param("email",leitor.getEmail()).param("senha","SenhaTeste!123")).andExpect(status().isNoContent()).andReturn();

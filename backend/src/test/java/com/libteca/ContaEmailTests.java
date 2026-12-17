@@ -8,6 +8,9 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.*;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -30,6 +33,7 @@ class ContaEmailTests {
     @Autowired UsuarioService cadastro;
     @Autowired UsuarioRepository usuarios;
     @Autowired ContaEmailService contas;
+    @Autowired LimiteLoginService limiteLogin;
     @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder encoder;
 
@@ -59,6 +63,19 @@ class ContaEmailTests {
         contas.redefinir(email,codigo,"NovaSenha123");
         assertTrue(encoder.matches("NovaSenha123",usuarios.findById(u.getId()).orElseThrow().getSenha()));
         assertThrows(ResponseStatusException.class,()->contas.redefinir(email,codigo,"OutraSenha123"));
+    }
+
+    @Test void somenteRedefinicaoConcluidaLiberaLoginBloqueado() {
+        when(emails.ativo()).thenReturn(true);
+        String email="recuperacao@example.test";
+        cadastro.cadastrarUsuario(new CadastroUsuarioRequest("Leitor",email,"Antiga123","11900000097"));
+        var pedido=UsernamePasswordAuthenticationToken.unauthenticated(email,"");
+        for(int i=0;i<5;i++) assertThrows(AuthenticationException.class,
+                () -> limiteLogin.autenticar(pedido,a->{throw new BadCredentialsException("Inválido");}));
+        contas.solicitarRecuperacao(email);
+        assertThrows(LimiteLoginService.Aguarde.class,()->limiteLogin.autenticar(pedido,a->a));
+        contas.redefinir(email,codigo(email,"Recuperar"),"NovaSenha123");
+        assertSame(pedido,limiteLogin.autenticar(pedido,a->a));
     }
 
     @Test void invalidaDepoisDeCincoErrosOuQuinzeMinutos() {
