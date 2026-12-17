@@ -1,0 +1,1 @@
+export const sobrePadrao='O LibTeca aproxima leitores e bibliotecas em um só lugar. Explore o acervo, descubra novas histórias e acompanhe seus empréstimos e reservas pelo computador ou celular.\n\nCom livros físicos e digitais, o sistema ajuda a equipe a organizar o acervo, as entregas e as devoluções. Cada biblioteca define os serviços disponíveis para sua comunidade.';
