@@ -155,6 +155,23 @@ O SQL explícito de SQLite evita depender da geração automática de identidade
 
 O login consulta o usuário do banco e confere BCrypt. A sessão usa cookie HttpOnly, SameSite=Lax e CSRF nas alterações. Não há senha padrão nem JWT. Funcionários inativos não acessam a gestão. O backend obtém o funcionário responsável da sessão, sem confiar no ID enviado pelo cliente.
 
+### Limite de tentativas de login
+
+O LibTeca conta as falhas dos últimos 15 minutos por e-mail, em todos os perfis. O contador ignora espaços nas extremidades e diferenças entre maiúsculas e minúsculas. Ele funciona da mesma forma para endereços cadastrados e desconhecidos.
+
+| Situação | Resultado |
+| --- | --- |
+| Primeiras quatro falhas | A API retorna `401` com uma mensagem genérica. |
+| Quinta falha | O login daquele e-mail fica bloqueado por 15 minutos. A resposta `429` inclui `Retry-After` em segundos. |
+| Tentativa durante o bloqueio | A tela informa a hora local da próxima tentativa. O prazo continua contando desde a quinta falha. |
+| Login bem-sucedido ou senha redefinida com código válido | O contador é zerado. Pedir o código, sozinho, mantém o bloqueio. |
+
+Requisições simultâneas ocupam vagas até o fim da autenticação. Quando todas estão ocupadas, a API pede que o navegador aguarde um segundo. A recuperação de senha continua disponível com o [SMTP configurado](../EMAIL.md).
+
+O [controle de login](../../backend/src/main/java/com/libteca/service/LimiteLoginService.java) mantém até 10 mil registros temporários na memória do backend. A instalação usa uma única instância. Reiniciar o processo limpa os contadores e os bloqueios.
+
+### Configuração e arquivos
+
 A configuração inicial cria ADMIN + Funcionario em uma transação, usando o código temporário local. `Biblioteca` é um objeto de configuração, sem mapeamento JPA. `BibliotecaRepository` persiste `nome`, `site`, `configurada` e `acervo_iniciado` em `data/biblioteca.properties`, no diretório definido por `libteca.instalacao.diretorio`. Uma trava serializa as alterações nesta instância. A gravação substitui o arquivo por uma cópia temporária; em rollback da transação, restaura a versão anterior. Não é uma transação distribuída entre arquivo e banco: o backup da instalação precisa incluir ambos.
 
 `ConfiguracaoLocalService` roda na inicialização. Se a tabela antiga existir, importa seus valores quando ainda não há arquivo local, salva uma cópia CSV e remove a tabela. Também guarda em CSV e remove `solicitacao_funcionario`, cujo fluxo foi descontinuado. Se `configuracao_biblioteca` já foi apagada, reconhece o administrador e o acervo existentes; nome/site ausentes voltam ao padrão e podem ser ajustados pela conta administradora. Essas tabelas não são recriadas. Falha ao salvar a configuração ou seu backup impede a remoção correspondente.

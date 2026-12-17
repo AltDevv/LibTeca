@@ -1,6 +1,6 @@
 # LibTeca — guia dos testes para apresentação
 
-O LibTeca tem **59 cenários de backend**, **22 testes visuais com Playwright** e **22 testes JavaScript complementares**. São 103 cenários distintos. A numeração vai de BE-001 a BE-059 no backend e de PW-01 a PW-22 e JS-23 a JS-44 no frontend.
+Este guia reúne cenários do backend em JUnit, do navegador em Playwright e da interface em JavaScript. Consulte o resumo da execução para conferir as quantidades por ambiente.
 
 ## Onde ficam e o que cada grupo faz
 
@@ -204,9 +204,9 @@ Arquivo: [SegurancaWebTests.java](../../backend/src/test/java/com/libteca/Segura
 | BE-043 — Escolha obrigatória do prazo | Recusar prazo ausente, nulo ou fora das três opções. Na entrega física, contar os dois meses escolhidos desde a confirmação. | [prazosObrigatoriosEEntregaPreservaMesEscolhido](../../backend/src/test/java/com/libteca/SegurancaWebTests.java#L173) |
 | BE-044 — Três prazos digitais | Aceitar uma semana, um mês e dois meses para leitores distintos no mesmo digital, com estado ATIVO e vencimento calculado. | [digitalAceitaTresPrazosESimultaneidade](../../backend/src/test/java/com/libteca/SegurancaWebTests.java#L184) |
 | BE-045 — Catálogo público e gestão protegida | Permitir início e catálogo públicos, recusar gestão anônima ou por leitor e origem CORS não autorizada. Permitir gestão e documentação ao administrador. | [catalogoPublicoEGestaoProtegida](../../backend/src/test/java/com/libteca/SegurancaWebTests.java#L193) |
-| BE-046 — Login, BCrypt e CSRF | Autenticar senha correta com CSRF e consultar a sessão. Recusar senha errada e login sem CSRF. | [loginRealComBcryptECsrf](../../backend/src/test/java/com/libteca/SegurancaWebTests.java#L202) |
-| BE-047 — JSON e conta inativa | Recusar campo de perfil administrativo no cadastro comum e acesso à gestão de funcionário inativo. | [jsonInvalidoEFuncionarioInativo](../../backend/src/test/java/com/libteca/SegurancaWebTests.java#L209) |
-| BE-048 — Autorização do PDF | Permitir leitura apenas ao dono dentro do prazo. Recusar leitura/devolução por terceiros, leitura vencida e upload HTML como capa. | [arquivoSoPodeSerLidoPeloDonoEnquantoVigente](../../backend/src/test/java/com/libteca/SegurancaWebTests.java#L215) |
+| BE-046 — Login, BCrypt e CSRF | Autenticar senha correta com CSRF e consultar a sessão. Recusar senha errada e login sem CSRF. | [loginRealComBcryptECsrf](../../backend/src/test/java/com/libteca/SegurancaWebTests.java#L218) |
+| BE-047 — JSON e conta inativa | Recusar campo de perfil administrativo no cadastro comum e acesso à gestão de funcionário inativo. | [jsonInvalidoEFuncionarioInativo](../../backend/src/test/java/com/libteca/SegurancaWebTests.java#L225) |
+| BE-048 — Autorização do PDF | Permitir leitura apenas ao dono dentro do prazo. Recusar leitura/devolução por terceiros, leitura vencida e upload HTML como capa. | [arquivoSoPodeSerLidoPeloDonoEnquantoVigente](../../backend/src/test/java/com/libteca/SegurancaWebTests.java#L231) |
 
 O cenário BE-020 verifica compatibilidade com pedidos antigos sem prazo escolhido e, por isso, menciona 14 dias. Os pedidos atuais do leitor exigem **1 semana, 1 mês ou 2 meses**, cobertos em BE-038, BE-043, BE-044 e PW-11.
 
@@ -226,15 +226,15 @@ Os cenários de navegador ficam na classe FrontendPlaywrightTests. A preparaçã
 | --- | --- | --- |
 | PW-01 — Cadastro de leitor pelo formulário | Cadastrar com nome, email, senha e telefone. Entrar automaticamente e exibir o catálogo com o nome da nova leitora. | [cadastroDeLeitor](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L125) |
 | PW-02 — Login recusa senha incorreta | Enviar senha incorreta e exibir Email ou senha inválidos, sem usuário autenticado. | [senhaIncorreta](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L130) |
-| PW-03 — Login e encerramento da sessão | Entrar como leitor e sair. Remover identificação da conta e mostrar o acesso público. | [sairDaConta](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L135) |
-| PW-04 — Busca, ordenação e filtros do catálogo | Ordenar por lançamento ou mais lidos, combinar busca e disponibilidade, limpar os filtros e usar o seletor no celular. O ranking abre a ordem Mais lidos no catálogo. | [buscarLivro](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L137) |
-| PW-05 — Busca sem resultados mostra estado vazio | Buscar título inexistente e mostrar mensagem de ausência de resultados, sem cartões. | [buscaSemResultado](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L181) |
-| PW-06 — Navegação em tela de celular | Em 390 × 844, abrir menu e navegar aos empréstimos sem rolagem horizontal. | [menuMobile](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L183) |
-| PW-07 — Leitor não vê gestão e não abre equipe | Leitor não vê Equipe. Ao tentar abrir a rota, retornar ao catálogo, sem ação de aprovação. | [permissaoDoLeitor](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L196) |
-| PW-08 — Administrador cadastra categoria pelo navegador | Administrador cadastra categoria e ela permanece na listagem após recarregar. | [cadastrarCategoria](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L198) |
-| PW-09 — Empréstimo físico aguarda entrega e permite cancelamento | Solicitar físico com prazo, exibir espera pela entrega e permitir cancelamento com liberação da cópia. | [emprestimoFisico](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L203) |
-| PW-10 — Somente administrador cadastra funcionários | Funcionário não acessa Equipe nem exclui funcionários. Administrador cadastra funcionário diretamente, sem aprovação intermediária. | [equipeSomenteAdministrador](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L319) |
-| PW-11 — Leitor escolhe os três prazos no empréstimo digital | Exigir seleção de prazo. Para cada uma das três opções, confirmar empréstimo digital e conferir vencimento gravado. | [prazosDigitais](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L283) |
+| PW-03 — Login e encerramento da sessão | Entrar como leitor e sair. Remover identificação da conta e mostrar o acesso público. | [sairDaConta](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L150) |
+| PW-04 — Busca, ordenação e filtros do catálogo | Ordenar por lançamento ou mais lidos, combinar busca e disponibilidade, limpar os filtros e usar o seletor no celular. O ranking abre a ordem Mais lidos no catálogo. | [buscarLivro](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L152) |
+| PW-05 — Busca sem resultados mostra estado vazio | Buscar título inexistente e mostrar mensagem de ausência de resultados, sem cartões. | [buscaSemResultado](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L196) |
+| PW-06 — Navegação em tela de celular | Em 390 × 844, abrir menu e navegar aos empréstimos sem rolagem horizontal. | [menuMobile](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L198) |
+| PW-07 — Leitor não vê gestão e não abre equipe | Leitor não vê Equipe. Ao tentar abrir a rota, retornar ao catálogo, sem ação de aprovação. | [permissaoDoLeitor](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L211) |
+| PW-08 — Administrador cadastra categoria pelo navegador | Administrador cadastra categoria e ela permanece na listagem após recarregar. | [cadastrarCategoria](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L213) |
+| PW-09 — Empréstimo físico aguarda entrega e permite cancelamento | Solicitar físico com prazo, exibir espera pela entrega e permitir cancelamento com liberação da cópia. | [emprestimoFisico](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L218) |
+| PW-10 — Somente administrador cadastra funcionários | Funcionário não acessa Equipe nem exclui funcionários. Administrador cadastra funcionário diretamente, sem aprovação intermediária. | [equipeSomenteAdministrador](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L334) |
+| PW-11 — Leitor escolhe os três prazos no empréstimo digital | Exigir seleção de prazo. Para cada uma das três opções, confirmar empréstimo digital e conferir vencimento gravado. | [prazosDigitais](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L298) |
 | PW-12 — Permissões por perfil | Alterar permissões, recarregar e conferir os menus de funcionário e leitor. | administraFuncionalidades |
 | PW-13 — Catálogo e página do livro | Conferir editora no cartão, alinhamento da capa, ausência dos filtros na página do livro e busca preservada ao voltar no computador e no celular. | voltarAoCatalogo |
 | PW-14 — Nova página inicial | Validar destaque e ranking de todo o acervo (inclusive fora dos dez livros da grade), ordenação pelos empréstimos sem exibir contagens, estado sem empréstimos e links. Conferir desktop, tablet e celulares de 320/390 pixels sem transbordamento. | inicioResponsivo |
@@ -300,3 +300,12 @@ A sequência continua em 23, mesmo mudando de PW para JS. Estes testes conferem 
 - [EventosTests](../../backend/src/test/java/com/libteca/EventosTests.java) verifica a seleção de eventos e garante que consultas, erros e alterações de senha não gerem avisos. Os testes de banco verificam que processar novamente um vencimento ou uma liberação de reserva não sinaliza outra mudança.
 - [Cenários de navegador](TESTES_PLAYWRIGHT.md) 17, 24 e 25 verificam favoritos em duas abas, empréstimos em sessões distintas e a preservação de buscas e rascunhos.
 - [Testes de conexão](../../frontEnd/tests/tempo-real.test.mjs) verificam quais telas respondem a cada evento, a espera por diálogos, o agrupamento de avisos e a consulta após reconectar.
+
+## Limite de tentativas de login
+
+| Onde conferir | Resultado esperado |
+| --- | --- |
+| [LimiteLoginServiceTests](../../backend/src/test/java/com/libteca/service/LimiteLoginServiceTests.java) | Falhas antigas expiram, o acerto zera a contagem e o prazo de bloqueio permanece fixo. O relógio é simulado para testar os 15 minutos sem esperar. |
+| [SegurancaWebTests](../../backend/src/test/java/com/libteca/SegurancaWebTests.java#L202) | O quinto erro bloqueia o e-mail entre sessões. Outra conta continua entrando normalmente. |
+| [ContaEmailTests](../../backend/src/test/java/com/libteca/ContaEmailTests.java#L68) | Concluir a redefinição de senha libera o acesso. Apenas solicitar o código mantém o bloqueio. |
+| [PW-28 — Aviso de bloqueio](../../frontEnd/tests/playwright/com/libteca/FrontendPlaywrightTests.java#L135) | A tela mostra a hora da próxima tentativa e mantém o link de recuperação disponível. |
