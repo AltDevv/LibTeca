@@ -21,6 +21,13 @@ export async function requisitar(caminho,{method='GET',body,form=false}={}) {
     if(!response.ok) {
         if(response.status===403) csrf=null;
         const erro=new Error(data?.campos?Object.values(data.campos).join(' · '):data?.mensagem||data?.detail||'Não foi possível concluir esta operação.');
+        if(response.status===429 && caminho==='/auth/entrar'){
+            const segundos=Number(response.headers.get('Retry-After'));
+            if(segundos>0 && Number.isFinite(segundos)){
+                const horario=new Date(Date.now()+segundos*1000).toLocaleTimeString('pt-BR');
+                erro.message='Muitas tentativas de login. Tente novamente às '+horario+'.';
+            }
+        }
         erro.status=response.status; throw erro;
     }
     return data;
