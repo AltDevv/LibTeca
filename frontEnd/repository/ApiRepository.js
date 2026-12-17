@@ -35,3 +35,36 @@ export async function todos(recurso) {
     }
     return resultado;
 }
+
+export async function criarBackup(dados){
+    const csrf=await token();
+    const resposta=await fetch(API_BASE+'/backups',{method:'POST',credentials:'same-origin',
+        headers:{[csrf.headerName]:csrf.token,'Content-Type':'application/json'},body:JSON.stringify(dados)});
+    if(!resposta.ok||!resposta.headers.get('Content-Type')?.includes('application/zip')){
+        const erro=await resposta.json().catch(()=>null);
+        throw new Error(erro?.mensagem||'Não foi possível criar o backup.');
+    }
+    const link=document.createElement('a');
+    link.download=resposta.headers.get('Content-Disposition')?.match(/[0-9a-f-]{36}\.zip/)?.[0]||'LibTeca.zip';
+    link.href=URL.createObjectURL(await resposta.blob());
+    document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+}
+
+export async function baixarPlanilha(caminho) {
+    const resposta=await fetch(API_BASE+caminho,{credentials:'same-origin',cache:'no-store'});
+    if(!resposta.ok) {
+        const erro=await resposta.json().catch(()=>null);
+        throw new Error(erro?.mensagem||'Não foi possível gerar o relatório. Tente novamente.');
+    }
+    const arquivo=await resposta.blob();
+    if(!arquivo.size||!arquivo.type.includes('spreadsheetml.sheet'))throw new Error('O servidor não retornou uma planilha válida.');
+    const link=document.createElement('a');
+    const nome=resposta.headers.get('Content-Disposition')?.match(/LibTeca-\d{4}-\d{2}-\d{2}\.xlsx/);
+    link.download=nome?.[0]||'LibTeca.xlsx';
+    link.href=URL.createObjectURL(arquivo);
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+}

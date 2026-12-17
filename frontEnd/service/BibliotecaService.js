@@ -1,15 +1,22 @@
-import { requisitar,todos,token } from '../repository/ApiRepository.js';
+import { requisitar,todos,token,baixarPlanilha } from '../repository/ApiRepository.js';
 export const configuracao={
+    testarEmail:()=>requisitar('/email/teste',{method:'POST'}),
     escolherBanco:dados=>requisitar('/instalacao/banco',{method:'POST',body:dados}),
     informacoes:()=>requisitar('/biblioteca'),
     instalar:dados=>requisitar('/instalacao',{method:'POST',body:dados}),
     salvar:dados=>requisitar('/biblioteca',{method:'PUT',body:dados})
 };
 export const biblioteca={
+    painel:()=>requisitar('/painel'),
+    baixarRelatorio:()=>baixarPlanilha('/painel/relatorio.xlsx'),
     listar:todos,
     obter:(recurso,id)=>requisitar('/'+recurso+'/'+id),
     buscarLivros:params=>requisitar('/livros/buscar?'+params),
+    inicio:()=>requisitar('/catalogo/inicio'),
+    salvarInicio:dados=>requisitar('/catalogo/inicio',{method:'PUT',body:dados}),
     livro:id=>requisitar('/livros/'+id),
+    avaliacoes:id=>requisitar('/catalogo/'+id+'/avaliacoes'),
+    avaliar:(id,nota)=>requisitar('/minha-conta/avaliacoes/'+id,nota==null?{method:'DELETE'}:{method:'PUT',body:{nota}}),
     exemplares:id=>requisitar('/catalogo/'+id+'/exemplares'),
     meus:tipo=>requisitar('/minha-conta/'+tipo),
     criar:(recurso,dados)=>requisitar('/'+recurso+(recurso==='exemplares'&&dados.tipo==='VIRTUAL'?'/virtuais':''),{method:'POST',body:dados}),

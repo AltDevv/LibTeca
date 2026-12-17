@@ -14,6 +14,11 @@ export function vazio(titulo,texto,acao='') { return '<div class="vazio"><span c
 export function botao(texto,acao,id='',classe='btn secundario') { return '<button class="'+classe+'" data-acao="'+acao+'" data-id="'+id+'">'+esc(texto)+'</button>'; }
 
 const desenhos={
+    baixar:'<path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+    relogio:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    alerta:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/>',
+    pronto:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+    coracao:'<path d="M20.7 5.9a5.55 5.55 0 0 0-7.85 0L12 6.75l-.85-.85a5.55 5.55 0 0 0-7.85 7.85L12 22l8.7-8.25a5.55 5.55 0 0 0 0-7.85Z" transform="translate(0 -1)"/>',
     livro:'<path d="M4 4h6a3 3 0 0 1 3 3v14a4 4 0 0 0-4-2H4z"/><path d="M13 7a3 3 0 0 1 3-3h4v15h-3a4 4 0 0 0-4 2"/>',
     catalogo:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
     painel:'<path d="M3 12h4v9H3zM10 7h4v14h-4zM17 3h4v18h-4z"/>',
