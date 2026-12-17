@@ -73,6 +73,92 @@ abstract class FluxosBancoTests {
                 tipo == TypeLivro.FISICO ? UUID.randomUUID().toString() : null)).id();
     }
 
+    @Autowired NotificacaoService avisos;
+
+    @Test void avisosPrivadosPrazoRenovacaoEFila() {
+        Long fisico=exemplar(TypeLivro.FISICO);
+        var participante=usuarios.adicionarUsuario(new UsuarioRequest("Próximo",UUID.randomUUID()+"@teste.local","senha123")).id();
+        var prazo=LocalDate.now().plusDays(2);
+        var e=emprestimos.adicionarEmprestimo(new EmprestimoRequest(fisico,usuarioId,funcionarioId,prazo,PrazoEmprestimo.UMA_SEMANA));
+        assertEquals(1,avisos.pendentes(usuarioId));
+        avisos.ler(participante,avisos.listar(usuarioId).get(0).id());
+        assertEquals(1,avisos.pendentes(usuarioId));
+        avisos.lembrarPrazos();avisos.lembrarPrazos();
+        assertEquals(2,avisos.pendentes(usuarioId));
+        assertThrows(RuntimeException.class,()->emprestimos.renovar(e.id(),participante,prazo));
+        var novo=emprestimos.renovar(e.id(),usuarioId,prazo);
+        assertEquals(prazo.plusWeeks(1),novo.dataExpiracao());
+        assertThrows(RuntimeException.class,()->emprestimos.renovar(e.id(),usuarioId,prazo));
+        reservas.adicionarReserva(new ReservaRequest(fisico,participante,null));
+        assertThrows(RuntimeException.class,()->emprestimos.renovar(e.id(),usuarioId,novo.dataExpiracao()));
+        emprestimos.devolverEmprestimo(e.id());
+        assertEquals("Reserva disponível",avisos.listar(participante).get(0).titulo());
+        assertEquals(4,avisos.pendentes(usuarioId));
+        avisos.ler(usuarioId,null);
+        assertEquals(0,avisos.pendentes(usuarioId));
+        assertEquals(1,avisos.pendentes(participante));
+    }
+
+    @Test void reducaoDosLimitesPreservaEmprestimosEBloqueiaNovoPedido() {
+        var b=configuracao.findById(1L).orElseThrow();
+        var anterior=b.getLimites();
+        try {
+            Long id=emprestimos.adicionarEmprestimo(pedido(exemplar(TypeLivro.FISICO))).id();
+            b.setLimites(new com.libteca.dto.biblioteca.Limites(1,2));configuracao.save(b);
+            Long outro=exemplar(TypeLivro.FISICO);
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->emprestimos.adicionarEmprestimo(pedido(outro)));
+            assertEquals(StatusEmprestimo.ATIVO,emprestimos.mostrarEmprestimo(id).status());
+            emprestimos.devolverEmprestimo(id);
+            assertNotNull(emprestimos.adicionarEmprestimo(pedido(outro)).id());
+        } finally {b.setLimites(anterior);configuracao.save(b);}
+    }
+
+    @Test void limiteFisicoContaPendentesEAtrasadosELiberaVagas() {
+        Long a=exemplar(TypeLivro.FISICO),b=exemplar(TypeLivro.FISICO),c=exemplar(TypeLivro.FISICO),d=exemplar(TypeLivro.FISICO);
+        var pendente=emprestimos.solicitarEmprestimoFisico(new EmprestimoRequest(a,usuarioId,null,LocalDate.now().plusDays(7)));
+        var ativo=emprestimos.adicionarEmprestimo(pedido(b));
+        var atrasado=emprestimos.adicionarEmprestimo(pedido(c));
+        jdbc.update("update emprestimo set status_emprestimo='EXPIRADO',data_expiracao=? where idemprestimo=?",LocalDate.now().minusDays(1).toString(),atrasado.id());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->emprestimos.adicionarEmprestimo(pedido(d)));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->emprestimos.solicitarEmprestimoFisico(new EmprestimoRequest(d,usuarioId,null,LocalDate.now().plusDays(7))));
+        emprestimos.cancelarSolicitacao(pendente.id());
+        var novo=emprestimos.adicionarEmprestimo(pedido(d));assertNotNull(novo.id());
+        emprestimos.devolverEmprestimo(ativo.id());assertNotNull(emprestimos.adicionarEmprestimo(pedido(a)).id());
+    }
+
+    @Test void limiteDigitalPermiteDozeLeiturasEVencimentoLiberaVaga() {
+        Long original=livroId,editora=livros.mostrarLivro(livroId).editora().id();
+        var copias=new ArrayList<Long>();var leituras=new ArrayList<Long>();
+        for(int i=0;i<13;i++){
+            livroId=livros.adicionarLivro(new LivroRequest("Digital "+UUID.randomUUID(),autorIds,categoriaIds,editora,funcionarioId,null,100,LocalDate.now().minusYears(1))).id();
+            copias.add(exemplar(TypeLivro.VIRTUAL));
+        }
+        livroId=original;
+        for(int i=0;i<12;i++)leituras.add(emprestimos.adicionarEmprestimoDigital(new EmprestimoRequest(copias.get(i),usuarioId,null,LocalDate.now().plusDays(7))).id());
+        var proximo=new EmprestimoRequest(copias.get(12),usuarioId,null,LocalDate.now().plusDays(7));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->emprestimos.adicionarEmprestimoDigital(proximo));
+        // O limite físico é independente do digital.
+        assertNotNull(emprestimos.adicionarEmprestimo(pedido(exemplar(TypeLivro.FISICO))).id());
+        jdbc.update("update emprestimo set data_expiracao=? where idemprestimo=?",LocalDate.now().minusDays(1).toString(),leituras.get(0));
+        assertNotNull(emprestimos.adicionarEmprestimoDigital(proximo).id());
+        emprestimos.devolverEmprestimo(leituras.get(1));
+        assertNotNull(emprestimos.adicionarEmprestimoDigital(new EmprestimoRequest(copias.get(1),usuarioId,null,LocalDate.now().plusDays(7))).id());
+    }
+
+    @Test void pedidosSimultaneosEmLivrosDiferentesRespeitamLimiteDoUsuario() throws Exception {
+        emprestimos.adicionarEmprestimo(pedido(exemplar(TypeLivro.FISICO)));
+        emprestimos.adicionarEmprestimo(pedido(exemplar(TypeLivro.FISICO)));
+        var ids=List.of(exemplar(TypeLivro.FISICO),exemplar(TypeLivro.FISICO));
+        var executor=Executors.newFixedThreadPool(2);var inicio=new CountDownLatch(1);
+        try{
+            var resultados=new ArrayList<Future<Boolean>>();
+            for(Long id:ids)resultados.add(executor.submit(()->{inicio.await();try{emprestimos.adicionarEmprestimo(pedido(id));return true;}catch(RuntimeException erro){return false;}}));
+            inicio.countDown();int aceitos=0;for(var resultado:resultados)if(resultado.get(30,TimeUnit.SECONDS))aceitos++;
+            assertEquals(1,aceitos);
+            assertEquals(3,jdbc.queryForObject("select count(*) from emprestimo where idusuario=?",Integer.class,usuarioId));
+        }finally{executor.shutdownNow();}
+    }
+
     @Test void consolidacaoVirtualPreservaHistoricoEIdentificadoresDosEmprestimos() {
         Long original=exemplar(TypeLivro.VIRTUAL);
         jdbc.update("insert into exemplar(idlivro,tipo_exemplar,status_exemplar,data_aquisicao,caminho_arquivo) values (?,'VIRTUAL','DISPONIVEL',?,'livros/teste.pdf')",livroId,LocalDate.now().toString());
@@ -262,7 +348,8 @@ abstract class FluxosBancoTests {
         assertThrows(IllegalArgumentException.class, () -> emprestimos.adicionarEmprestimo(new EmprestimoRequest(exemplarId, usuarioId, null, LocalDate.now().minusDays(1))));
         var emprestimo = emprestimos.adicionarEmprestimo(pedido(exemplarId));
         jdbc.update("update emprestimo set data_expiracao = ? where idemprestimo = ?", LocalDate.now().minusDays(1).toString(), emprestimo.id());
-        emprestimos.processarEmprestimosExpirados();
+        assertTrue(emprestimos.processarEmprestimosExpirados());
+        assertFalse(emprestimos.processarEmprestimosExpirados());
         assertEquals(StatusEmprestimo.EXPIRADO, emprestimos.mostrarEmprestimo(emprestimo.id()).status());
         assertEquals(exemplares.mostrarExemplar(exemplarId).tipo()==TypeLivro.VIRTUAL?StatusExemplar.DISPONIVEL:StatusExemplar.EMPRESTADO, exemplares.mostrarExemplar(exemplarId).status());
         assertThrows(RuntimeException.class, () -> emprestimos.apagarEmprestimo(emprestimo.id()));
@@ -300,7 +387,8 @@ abstract class FluxosBancoTests {
         var futura = reservas.adicionarReserva(new ReservaRequest(exemplarId, usuarioId, null));
         assertEquals(StatusReserva.ATIVA, futura.status());
         jdbc.update("update livro set data_lancamento = ? where idlivro = ?", LocalDate.now().toString(), livroId);
-        lancamentos.processarReservasDeLancamento();
+        assertTrue(lancamentos.processarReservasDeLancamento());
+        assertFalse(lancamentos.processarReservasDeLancamento());
         assertEquals(StatusReserva.DISPONIVEL_PARA_RETIRADA, reservas.mostrarReserva(futura.id()).status());
         reservas.cancelarReserva(futura.id());
         assertEquals(StatusExemplar.DISPONIVEL, exemplares.mostrarExemplar(exemplarId).status());
@@ -412,7 +500,12 @@ abstract class FluxosBancoTests {
 
     @Test
     void apiValidaPrazoERetornaConflitoSemErroInterno() throws Exception {
-        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(contexto).build();
+        String emailEquipe=jdbc.queryForObject("select email from usuario where idusuario=(select idusuario from funcionario where idfuncionario=?)",String.class,funcionarioId);
+        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(contexto)
+                .defaultRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(emailEquipe))
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .apply(org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity()).build();
         Long exemplarId = exemplar(TypeLivro.VIRTUAL);
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/emprestimos")
                 .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
